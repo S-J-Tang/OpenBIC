@@ -545,12 +545,7 @@ void plat_power_capping_init()
 	k_sem_init(&power_capping_sem, 0, 1);
 
 	// sync avg_times
-	uint8_t data = 0x64;
-	LOG_INF("set cpld lv1 time 0x%02x", data);
-	// set LV1 time = 100us
-	if (!plat_write_cpld(CPLD_OFFSET_POWER_CAPPING_LV1_TIME, &data)) {
-		LOG_ERR("can't w cpld offset %d", CPLD_OFFSET_POWER_CAPPING_LV1_TIME);
-	}
+	uint8_t data = 0;
 	if (plat_read_cpld(CPLD_OFFSET_POWER_CAPPING_LV1_TIME, &data, 1)) {
 		LOG_INF("read cpld lv1 time 0x%02x", data);
 		if (data >= 10 && data <= 100) {
