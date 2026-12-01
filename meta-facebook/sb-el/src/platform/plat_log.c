@@ -603,6 +603,36 @@ bool get_error_data(uint16_t error_code, uint8_t *data)
 		return true;
 	}
 
+	// NUWA MFIO13 (HBM temp) event: [0] CPLD 0xBB value, [1]~[4] HBM0~3 temp of the NUWA
+	if (cpld_offset == NUWA_MFIO12_13_14_INPUT) {
+		uint8_t start_idx = 0;
+		switch (bit_position) {
+		case NUWA0_MFIO13:
+			start_idx = NUWA0_HBM_TEMP_START_IDX;
+			break;
+		case NUWA1_MFIO13:
+			start_idx = NUWA1_HBM_TEMP_START_IDX;
+			break;
+		default:
+			LOG_ERR("unsupported NUWA MFIO13 error code with bit_position: 0x%x",
+				bit_position);
+			return false;
+		}
+
+		if (!plat_read_cpld(NUWA_MFIO12_13_14_INPUT, &data[0], 1)) {
+			LOG_ERR("Fail read cpld reg 0x%x", NUWA_MFIO12_13_14_INPUT);
+		}
+
+		uint8_t hbm_temp_data[ASIC_MONITOR_HBM_TEMP_REG_LEN] = { 0 };
+		if (read_asic_reg(ASIC_MONITOR_HBM_TEMP_REG, hbm_temp_data,
+				  ASIC_MONITOR_HBM_TEMP_REG_LEN) != 0) {
+			LOG_ERR("Can't get HBM temp data from ASIC, reg: 0x%02x",
+				ASIC_MONITOR_HBM_TEMP_REG);
+		}
+		memcpy(&data[1], &hbm_temp_data[start_idx], NUWA_HBM_NUM);
+		return true;
+	}
+
 	// Initialize sensor number
 	uint8_t sensor_num = 0x00;
 	uint8_t device_id = 0x00;
@@ -686,10 +716,10 @@ void error_log_event(uint16_t error_code, bool log_status)
 				} else if (error_code == NUWA1_MFIO28_ERROR_CODE) {
 					nuwa1_remote_err_last_time_stamp = k_uptime_get();
 				} else {
-				log_todo = false; // Duplicate error, no need to log again
+					log_todo = false; // Duplicate error, no need to log again
 					LOG_INF("Duplicate error_code: 0x%x, log_status: %d",
 						error_code, log_status);
-				return;
+					return;
 				}
 			} else if (log_status == LOG_DEASSERT) {
 				log_todo = true; // The error needs to be cleared

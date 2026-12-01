@@ -353,6 +353,24 @@ uint8_t normal_error_code_dump(const struct shell *shell, uint16_t err_code, uin
 			}
 			shell_print(shell, "cpld offset(0x%x): 0x%02x", MFIO_FOR_ELECTRA, data[0]);
 			shell_print(shell, "asic temp data: 0x%02x", data[1]);
+		} else if (cpld_offset == NUWA_MFIO12_13_14_INPUT) {
+			shell_print(shell, "\tASIC_HBM_TEMP_ERROR");
+			switch (bit_position) {
+			case NUWA0_MFIO13:
+				shell_print(shell, "\tNUWA0_MFIO13");
+				break;
+			case NUWA1_MFIO13:
+				shell_print(shell, "\tNUWA1_MFIO13");
+				break;
+			default:
+				break;
+			}
+			shell_print(shell, "cpld offset(0x%x): 0x%02x", NUWA_MFIO12_13_14_INPUT,
+				    data[0]);
+			for (int j = 0; j < NUWA_HBM_NUM; j++) {
+				shell_print(shell, "HBM%d temp: %d", j, data[j + 1]);
+			}
+			err_data_len = 1 + NUWA_HBM_NUM;
 		} else if (cpld_offset == VR_POWER_FAULT_5_REG && bit_position == 7) {
 			// P12V_UBC_PWRGD is a single CPLD bit shared by UBC1 and UBC2
 			shell_print(shell, "\t%s", reg_name);

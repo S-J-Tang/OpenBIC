@@ -29,6 +29,7 @@
 #define CHECK_BITS_8 0x80
 #define CHECK_BITS_012356 0x6F
 #define CHECK_BITS_0 0x01
+#define CHECK_BITS_14 0x12
 
 LOG_MODULE_REGISTER(plat_cpld);
 
@@ -122,6 +123,7 @@ cpld_info cpld_info_table[] = {
 	{ ASIC_TEMP_OVER_REG, 				0xFF, 0xFF, true, 0x00, true, 0x00,  .status_changed_cb = vr_error_callback, .bit_check_mask = CHECK_BITS_45678 },
 	{ TEMP_IC_OVER_FAULT_REG, 			0xFF, 0xFF, true, 0x00, false, 0x00, .status_changed_cb = vr_error_callback, .bit_check_mask = CHECK_BITS_678 },
 	{ MFIO_FOR_ELECTRA, 				0x80, 0x80, true, 0x00, true, 0x00, .status_changed_cb = asic_temp_error_callback, .bit_check_mask = CHECK_BITS_012356 },
+	{ NUWA_MFIO12_13_14_INPUT, 			0x00, 0x00, true, 0x00, false, 0x00, .status_changed_cb = asic_temp_error_callback, .bit_check_mask = CHECK_BITS_14 },
 };
 
 bool cpld_polling_enable_flag = true;
@@ -475,10 +477,94 @@ bool restore_vr_hot()
 	return true;
 }
 
+#define NUWA_MFIO13_LOG_INTERVAL_MS 10000
+static int64_t nuwa_mfio13_last_log_time[2] = { 0 }; // index 0: NUWA0, 1: NUWA1
+
+static bool nuwa_hbm_temp_error_handler(cpld_info *cpld_info, uint8_t *current_cpld_value)
+{
+	// dc on / dc off default are both 0x00, a fault is a 0 -> 1 transition
+	uint8_t expected_val = plat_get_ubc_status() ? cpld_info->dc_on_defaut :
+						      cpld_info->dc_off_defaut;
+	uint8_t current_fault = (*current_cpld_value ^ expected_val) & cpld_info->bit_check_mask;
+	uint8_t status_changed_bit = current_fault ^ cpld_info->is_fault_bit_map;
+
+	for (uint8_t bit = 0; bit < 8; bit++) {
+		if (!(status_changed_bit & BIT(bit)))
+			continue;
+
+		uint16_t error_code = (CPLD_UNEXPECTED_VAL_TRIGGER_CAUSE << 13) | (bit << 8) |
+				      cpld_info->cpld_offset;
+
+		// 1 -> 0: clear the error cache so the next 0 -> 1 will be logged again
+		if (!(current_fault & BIT(bit))) {
+			error_log_event(error_code, LOG_DEASSERT);
+			continue;
+		}
+
+		uint8_t event_id = 0;
+		uint8_t nuwa_idx = 0;
+		switch (bit) {
+		case NUWA0_MFIO13:
+			event_id = NUWA0_MFIO13_ERR_EVENT;
+			nuwa_idx = 0;
+			break;
+		case NUWA1_MFIO13:
+			event_id = NUWA1_MFIO13_ERR_EVENT;
+			nuwa_idx = 1;
+			break;
+		default:
+			LOG_ERR("Unknown NUWA MFIO13 bit: %d", bit);
+			continue;
+		}
+
+		// same NUWA MFIO13 event need diff 10s (signal may toggle 0/1)
+		int64_t now = k_uptime_get();
+		if (nuwa_mfio13_last_log_time[nuwa_idx] != 0 &&
+		    (now - nuwa_mfio13_last_log_time[nuwa_idx]) < NUWA_MFIO13_LOG_INTERVAL_MS) {
+			LOG_INF("same NUWA%d MFIO13 event within 10s, skip log", nuwa_idx);
+			continue;
+		}
+		nuwa_mfio13_last_log_time[nuwa_idx] = now;
+
+		// find the max HBM temp of this NUWA
+		uint8_t hbm_temp_data[ASIC_MONITOR_HBM_TEMP_REG_LEN] = { 0 };
+		if (read_asic_reg(ASIC_MONITOR_HBM_TEMP_REG, hbm_temp_data,
+				  ASIC_MONITOR_HBM_TEMP_REG_LEN) != 0) {
+			LOG_ERR("Can't get HBM temp data from ASIC, reg: 0x%02x",
+				ASIC_MONITOR_HBM_TEMP_REG);
+		}
+		uint8_t start_idx = (nuwa_idx == 0) ? NUWA0_HBM_TEMP_START_IDX :
+						      NUWA1_HBM_TEMP_START_IDX;
+		uint8_t max_hbm_temp = 0;
+		uint8_t max_hbm_idx = 0;
+		for (uint8_t i = 0; i < NUWA_HBM_NUM; i++) {
+			if (hbm_temp_data[start_idx + i] > max_hbm_temp) {
+				max_hbm_temp = hbm_temp_data[start_idx + i];
+				max_hbm_idx = i;
+			}
+		}
+
+		LOG_ERR("NUWA MFIO13: reg 0x%02X bit %d 0->1, value 0x%02X, max temp HBM%d %d, error code 0x%04X",
+			cpld_info->cpld_offset, bit, *current_cpld_value, max_hbm_idx, max_hbm_temp,
+			error_code);
+
+		// black box log (HBM0~3 temp are saved in error data)
+		error_log_event(error_code, LOG_ASSERT);
+		// send log to bmc: data2 = max HBM temp, data3 = HBM index (0~3) of max temp
+		packaged_bmc_log(ARKE_FAULT, event_id, max_hbm_temp, max_hbm_idx);
+	}
+
+	return true;
+}
+
 bool asic_temp_error_callback(cpld_info *cpld_info, uint8_t *current_cpld_value)
 {
 	CHECK_NULL_ARG_WITH_RETURN(cpld_info, false);
 	CHECK_NULL_ARG_WITH_RETURN(current_cpld_value, false);
+
+	// NUWA MFIO13 (HBM temp) events on CPLD 0xBB
+	if (cpld_info->cpld_offset == NUWA_MFIO12_13_14_INPUT)
+		return nuwa_hbm_temp_error_handler(cpld_info, current_cpld_value);
 
 	LOG_WRN("ASIC temp error callback triggered current_cpld_value: 0x%02X", *current_cpld_value);
 
