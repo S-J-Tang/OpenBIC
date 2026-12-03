@@ -138,10 +138,13 @@ bool temp_threshold_default_settings_init(void)
 		if (i == ASIC_NUWA0_SENSOR0_HIGH_LIMIT || i == ASIC_NUWA0_SENSOR1_HIGH_LIMIT ||
 		    i == ASIC_NUWA1_SENSOR0_HIGH_LIMIT || i == ASIC_NUWA1_SENSOR1_HIGH_LIMIT ||
 		    i == ASIC_OWL_W_HIGH_LIMIT || i == ASIC_OWL_E_HIGH_LIMIT ||
-		    i == ASIC_HAMSA_CRM_HIGH_LIMIT || i == ASIC_HAMSA_LS_HIGH_LIMIT ||
-		    i == ASIC_NUWA1_LOCAL_HIGH_LIMIT || i == ASIC_HAMSA_LOCAL_HIGH_LIMIT ||
-		    i == ASIC_NUWA0_LOCAL_HIGH_LIMIT || i == ASIC_OWL_LOCAL_HIGH_LIMIT) {
+		    i == ASIC_HAMSA_CRM_HIGH_LIMIT || i == ASIC_HAMSA_LS_HIGH_LIMIT) {
 			temperature = 100000;
+		}
+		// these temp_threshold is 95 degree
+		if (i == ASIC_NUWA1_LOCAL_HIGH_LIMIT || i == ASIC_HAMSA_LOCAL_HIGH_LIMIT ||
+		    i == ASIC_NUWA0_LOCAL_HIGH_LIMIT || i == ASIC_OWL_LOCAL_HIGH_LIMIT) {
+			temperature = 95000;
 		}
 		// set board temp threshold low to 0 degree
 		if (i == TOP_INLET_LOW_LIMIT || i == BOT_INLET_LOW_LIMIT ||
