@@ -7580,7 +7580,7 @@ pldm_sensor_info plat_pldm_sensor_vr_table[] = {
 			.cache = 0,
 			.cache_status = PLDM_SENSOR_INITIALIZING,
 			.init_args = &ina238_pwr_w_init_args,
-			.post_sensor_read_hook = post_common_sensor_read,
+			.post_sensor_read_hook = post_pdb1_calibrated_read,
 		},
 	},
 };
@@ -8312,7 +8312,7 @@ pldm_sensor_info plat_pldm_sensor_quick_vr_table[] = {
 			.cache = 0,
 			.cache_status = PLDM_SENSOR_INITIALIZING,
 			.init_args = &ina238_pwr_w_init_args,
-			.post_sensor_read_hook = post_common_sensor_read,
+			.post_sensor_read_hook = post_pdb1_calibrated_read,
 		},
 		.poll_interval_ms = 10, //10ms
 	},
