@@ -64,11 +64,18 @@ clock_compnt_mapping clock_compnt_mapping_table[] = {
 	{ CLK_GEN_100M_U200045, CLK_U200045_I2C_ADDR, I2C_BUS2, "CLK_GEN_100M_U200045" },
 };
 
+/* U200045 only exists on EVB */
+static bool clock_is_supported(uint8_t clock_index)
+{
+	return !((clock_index == CLK_GEN_100M_U200045) &&
+		 (get_asic_board_id() != ASIC_BOARD_ID_EVB));
+}
+
 int find_clock_address_and_bus_by_clock_name_index(uint8_t clock_index, uint8_t *addr, uint8_t *bus)
 {
 	CHECK_NULL_ARG_WITH_RETURN(addr, -1);
 	CHECK_NULL_ARG_WITH_RETURN(bus, -1);
-	if ((clock_index == CLK_GEN_100M_U200045) && (get_asic_board_id() != ASIC_BOARD_ID_EVB))
+	if (!clock_is_supported(clock_index))
 		return -1;
 
 	for (uint8_t i = 0; i < ARRAY_SIZE(clock_compnt_mapping_table); i++) {
@@ -128,6 +135,12 @@ void cmd_set_clock(const struct shell *shell, size_t argc, char **argv)
 	bool two_byte = clock_offset_is_two_byte(argv[2]);
 
 	offset = strtol(argv[2], NULL, 16);
+
+	if (!clock_is_supported(clock_index)) {
+		shell_warn(shell, "%s is only supported on EVB",
+			   clock_compnt_mapping_table[clock_index].clock_name);
+		return;
+	}
 
 	result = find_clock_address_and_bus_by_clock_name_index(clock_index, &addr, &bus);
 	if (result != 0) {
@@ -190,6 +203,12 @@ void cmd_get_clock(const struct shell *shell, size_t argc, char **argv)
 	offset = strtol(argv[2], NULL, 16);
 	read_len = strtol(argv[3], NULL, 10);
 
+	if (!clock_is_supported(clock_index)) {
+		shell_warn(shell, "%s is only supported on EVB",
+			   clock_compnt_mapping_table[clock_index].clock_name);
+		return;
+	}
+
 	result = find_clock_address_and_bus_by_clock_name_index(clock_index, &addr, &bus);
 	if (result != 0) {
 		shell_error(shell, "Can't find clock address and bus by clock name");
@@ -244,6 +263,12 @@ void handle_single_clock_status(const struct shell *shell, enum CLOCK_COMPONENT 
 	int result = 0;
 	uint8_t addr = 0;
 	uint8_t bus = 0;
+
+	if (!clock_is_supported(clock_index)) {
+		shell_warn(shell, "%s is only supported on EVB",
+			   clock_compnt_mapping_table[clock_index].clock_name);
+		return;
+	}
 
 	result = find_clock_address_and_bus_by_clock_name_index(clock_index, &addr, &bus);
 	if (result != 0) {
@@ -336,6 +361,9 @@ void cmd_get_clock_status(const struct shell *shell, size_t argc, char **argv)
 			if (!clock_name_get(i, &name) || name == NULL) {
 				continue;
 			}
+			if (!clock_is_supported(i)) {
+				continue;
+			}
 			shell_print(shell, "\n=== %s ===", name);
 			handle_single_clock_status(shell, (enum CLOCK_COMPONENT)i);
 		}
@@ -370,6 +398,12 @@ void cmd_clear_clock_status(const struct shell *shell, size_t argc, char **argv)
 	int result = 0;
 	uint8_t addr = 0;
 	uint8_t bus = 0;
+
+	if (!clock_is_supported(clock_index)) {
+		shell_warn(shell, "%s is only supported on EVB",
+			   clock_compnt_mapping_table[clock_index].clock_name);
+		return;
+	}
 
 	result = find_clock_address_and_bus_by_clock_name_index(clock_index, &addr, &bus);
 	if (result != 0) {
