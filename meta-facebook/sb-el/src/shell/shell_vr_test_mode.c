@@ -64,12 +64,12 @@ void cmd_vr_test_mode_show_default(const struct shell *shell, size_t argc, char 
 	uint8_t vr = get_vr_module();
 	if (vr == VR_MODULE_RNS) {
 		// RNS
-		shell_print(shell, "%-30s | %-11s | %-11s | %-7s | %-7s | %-9s | %-7s | %-7s ",
+		shell_print(shell, "%-30s | %-11s | %-11s | %-7s | %-7s | %-9s | %-12s | %-12s ",
 			    "VR RAIL NAME", "FAST OCP(A)", "SLOW OCP(A)", "UVP(mV)", "OVP(mV)",
-			    "V MAX(mV)", "LCR(mV)", "UCR(mV)");
+			    "V MAX(mV)", "VSET MIN(mV)", "VSET MAX(mV)");
 		shell_print(
 			shell,
-			"----------------------------------------------------------------------------------------------------------------");
+			"--------------------------------------------------------------------------------------------------------------------------");
 
 		for (uint8_t i = 0; i < vr_test_mode_table_dafault_size; i++) {
 			uint8_t *rail_name = NULL;
@@ -87,21 +87,21 @@ void cmd_vr_test_mode_show_default(const struct shell *shell, size_t argc, char 
 
 				shell_print(
 					shell,
-					"%-30s | %-11d | %-11d | %-7d | %-7d | %-9d | %-7d | %-7d ",
+					"%-30s | %-11d | %-11d | %-7d | %-7d | %-9d | %-12d | %-12d ",
 					(char *)rail_name, (cfg->fast_ocp / 10),
-					((cfg->slow_ocp / 10)), uvp, ovp, cfg->vout_max, cfg->lcr,
-					cfg->ucr);
+					((cfg->slow_ocp / 10)), uvp, ovp, cfg->vout_max,
+					cfg->vset_min, cfg->vset_max);
 			}
 		}
 	} else if (vr == VR_MODULE_MPS) {
 		// MPS
 		shell_print(shell, "MPS");
-		shell_print(shell, "%-30s | %-12s | %-7s | %-8s | %-9s | %-9s | %-7s | %-7s ",
+		shell_print(shell, "%-30s | %-12s | %-7s | %-8s | %-9s | %-9s | %-12s | %-12s ",
 			    "VR RAIL NAME", "Total OCP(A)", "UVP(mv)", "OVP1(mV)", "OVP2(mV)",
-			    "V MAX(mV)", "LCR(mV)", "UCR(mV)");
+			    "V MAX(mV)", "VSET MIN(mV)", "VSET MAX(mV)");
 		shell_print(
 			shell,
-			"----------------------------------------------------------------------------------------------------------------");
+			"--------------------------------------------------------------------------------------------------------------------------");
 		// mp29816c
 		for (uint8_t i = 0; i < vr_mps_normal_mode_table_size; i++) {
 			uint8_t *rail_name = NULL;
@@ -110,9 +110,9 @@ void cmd_vr_test_mode_show_default(const struct shell *shell, size_t argc, char 
 					&vr_mps_normal_mode_table[i];
 				shell_print(
 					shell,
-					"%-30s | %-12d | %-7d | %-8d | %-9d | %-9d | %-7d | %-7d",
+					"%-30s | %-12d | %-7d | %-8d | %-9d | %-9d | %-12d | %-12d",
 					(char *)rail_name, cfg->total_ocp, cfg->uvp, cfg->ovp1,
-					cfg->ovp2, cfg->vout_max, cfg->lcr, cfg->ucr);
+					cfg->ovp2, cfg->vout_max, cfg->vset_min, cfg->vset_max);
 			}
 		}
 	} else {
@@ -125,12 +125,12 @@ void cmd_vr_test_mode_show_val(const struct shell *shell, size_t argc, char **ar
 	uint8_t vr = get_vr_module();
 	if (vr == VR_MODULE_RNS) {
 		// RNS
-		shell_print(shell, "%-30s | %-11s | %-11s | %-7s | %-7s | %-9s | %-7s | %-7s ",
+		shell_print(shell, "%-30s | %-11s | %-11s | %-7s | %-7s | %-9s | %-12s | %-12s ",
 			    "VR RAIL NAME", "FAST OCP(A)", "SLOW OCP(A)", "UVP(mV)", "OVP(mV)",
-			    "V MAX(mV)", "LCR(mV)", "UCR(mV)");
+			    "V MAX(mV)", "VSET MIN(mV)", "VSET MAX(mV)");
 		shell_print(
 			shell,
-			"----------------------------------------------------------------------------------------------------------------");
+			"--------------------------------------------------------------------------------------------------------------------------");
 		for (uint8_t i = 0; i < vr_test_mode_table_size; i++) {
 			uint8_t *rail_name = NULL;
 			if (vr_rail_name_get((uint8_t)i, &rail_name)) {
@@ -138,21 +138,21 @@ void cmd_vr_test_mode_show_val(const struct shell *shell, size_t argc, char **ar
 
 				shell_print(
 					shell,
-					"%-30s | %-11d | %-11d | %-7d | %-7d | %-9d | %-7d | %-7d ",
+					"%-30s | %-11d | %-11d | %-7d | %-7d | %-9d | %-12d | %-12d ",
 					(char *)rail_name, (cfg->fast_ocp / 10),
 					((cfg->slow_ocp / 10)), cfg->uvp, cfg->ovp, cfg->vout_max,
-					cfg->lcr, cfg->ucr);
+					cfg->vset_min, cfg->vset_max);
 			}
 		}
 	} else if (vr == VR_MODULE_MPS) {
 		// MPS
 		shell_print(shell, "MPS");
-		shell_print(shell, "%-30s | %-12s | %-7s | %-8s | %-9s | %-9s | %-7s | %-7s ",
+		shell_print(shell, "%-30s | %-12s | %-7s | %-8s | %-9s | %-9s | %-12s | %-12s ",
 			    "VR RAIL NAME", "Total OCP(A)", "UVP(mv)", "OVP1(mV)", "OVP2(mV)",
-			    "V MAX(mV)", "LCR(mV)", "UCR(mV)");
+			    "V MAX(mV)", "VSET MIN(mV)", "VSET MAX(mV)");
 		shell_print(
 			shell,
-			"----------------------------------------------------------------------------------------------------------------");
+			"--------------------------------------------------------------------------------------------------------------------------");
 		// mp29816c
 		char ovp2_str[16];
 		char uvp_str[16];
@@ -176,9 +176,9 @@ void cmd_vr_test_mode_show_val(const struct shell *shell, size_t argc, char **ar
 				}
 				shell_print(
 					shell,
-					"%-30s | %-12d | %-7s | %-8d | %-9s | %-9d | %-7d | %-7d",
+					"%-30s | %-12d | %-7s | %-8d | %-9s | %-9d | %-12d | %-12d",
 					(char *)rail_name, cfg->total_ocp, uvp_str, cfg->ovp1,
-					ovp2_str, cfg->vout_max, cfg->lcr, cfg->ucr);
+					ovp2_str, cfg->vout_max, cfg->vset_min, cfg->vset_max);
 			}
 		}
 	} else {
@@ -202,12 +202,12 @@ void cmd_vr_test_mode_show_real(const struct shell *shell, size_t argc, char **a
 	uint8_t vr = get_vr_module();
 	if (vr == VR_MODULE_RNS) {
 		// RNS
-		shell_print(shell, "%-30s | %-11s | %-11s | %-7s | %-7s | %-9s | %-7s | %-7s ",
+		shell_print(shell, "%-30s | %-11s | %-11s | %-7s | %-7s | %-9s | %-12s | %-12s ",
 			    "VR RAIL NAME", "FAST OCP(A)", "SLOW OCP(A)", "UVP(mV)", "OVP(mV)",
-			    "V MAX(mV)", "LCR(mV)", "UCR(mV)");
+			    "V MAX(mV)", "VSET MIN(mV)", "VSET MAX(mV)");
 		shell_print(
 			shell,
-			"----------------------------------------------------------------------------------------------------------------");
+			"--------------------------------------------------------------------------------------------------------------------------");
 		// not include P3V3
 		for (uint8_t i = 0; i < VR_RAIL_E_P3V3_OSFP_VOLT_V; i++) {
 			uint8_t *rail_name = NULL;
@@ -222,7 +222,7 @@ void cmd_vr_test_mode_show_real(const struct shell *shell, size_t argc, char **a
 
 				shell_print(
 					shell,
-					"%-30s | %-11d | %-11d | %-7d | %-7d | %-9d | %-7d | %-7d ",
+					"%-30s | %-11d | %-11d | %-7d | %-7d | %-9d | %-12d | %-12d ",
 					(char *)rail_name,
 					(get_vr_reg_to_int(i, VR_FAST_OCP_REG) / 10),
 					(get_vr_reg_to_int(i, VR_SLOW_OCP_REG) / 10), uvp, ovp,
@@ -244,12 +244,12 @@ void cmd_vr_test_mode_show_real(const struct shell *shell, size_t argc, char **a
 		uint8_t test_mode = get_vr_test_mode_flag() ? 1 : 0;
 
 		shell_print(shell, "MPS");
-		shell_print(shell, "%-30s | %-12s | %-7s | %-8s | %-9s | %-9s | %-7s | %-7s ",
+		shell_print(shell, "%-30s | %-12s | %-7s | %-8s | %-9s | %-9s | %-12s | %-12s ",
 			    "VR RAIL NAME", "Total OCP(A)", "UVP(mv)", "OVP1(mV)", "OVP2(mV)",
-			    "V MAX(mV)", "LCR(mV)", "UCR(mV)");
+			    "V MAX(mV)", "VSET MIN(mV)", "VSET MAX(mV)");
 		shell_print(
 			shell,
-			"----------------------------------------------------------------------------------------------------------------");
+			"--------------------------------------------------------------------------------------------------------------------------");
 		// not include P3V3
 		for (uint8_t i = 0; i <= VR_RAIL_E_ASIC_P0V75_NUWA1_VDD; i++) {
 			uint8_t *rail_name = NULL;
@@ -280,7 +280,7 @@ void cmd_vr_test_mode_show_real(const struct shell *shell, size_t argc, char **a
 			if (vr_rail_name_get((uint8_t)i, &rail_name)) {
 				shell_print(
 					shell,
-					"%-30s | %-12d | %-7d | %-8d | %-9s | %-9d | %-7d | %-7d",
+					"%-30s | %-12d | %-7d | %-8d | %-9s | %-9d | %-12d | %-12d",
 					(char *)rail_name, total_ocp, uvp, ovp_1, ovp2_str,
 					vout_max, vout_range_user_settings.change_vout_min[i],
 					vout_range_user_settings.change_vout_max[i]);
@@ -306,7 +306,7 @@ void cmd_vr_test_mode_show_real(const struct shell *shell, size_t argc, char **a
 			if (vr_rail_name_get((uint8_t)j, &rail_name)) {
 				shell_print(
 					shell,
-					"%-30s | %-12d | %-7d | %-8d | %-9s | %-9d | %-7d | %-7d",
+					"%-30s | %-12d | %-7d | %-8d | %-9s | %-9d | %-12d | %-12d",
 					(char *)rail_name, total_ocp, uvp, ovp_1, ovp2_str,
 					vout_max, vout_range_user_settings.change_vout_min[j],
 					vout_range_user_settings.change_vout_max[j]);

@@ -33,7 +33,7 @@ bool get_vr_test_mode_flag(void)
 }
 // clang-format off
 const vr_test_mode_setting_t vr_test_mode_table[] = {
-	// vr_rail, fast ocp: x/10(A), slow ocp: x/10(A), uvp: 1(mV), ovp: 1(mV), v max: 1(mV), lcr(mV), ucr(mV), vout_default(mV)
+	// vr_rail, fast ocp: x/10(A), slow ocp: x/10(A), uvp: 1(mV), ovp: 1(mV), v max: 1(mV), vset min(mV), vset max(mV), vout_default(mV)
 	{ VR_RAIL_E_ASIC_P0V75_NUWA0_VDD, 14300, 14300, 200, 940, 935, 525, 935, 0 },
 	{ VR_RAIL_E_ASIC_P0V75_NUWA1_VDD, 14300, 14300, 200, 940, 935, 525, 935, 0 },
 	{ VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD, 250, 250, 200, 1130, 1125, 630, 1125, 0 },
@@ -60,7 +60,7 @@ const vr_test_mode_setting_t vr_test_mode_table[] = {
 	{ VR_RAIL_E_ASIC_P0V75_OWL_W_TRVDD, 140, 140, 200, 1130, 975, 525, 975, 0 },
 };
 const vr_test_mode_setting_t vr_test_mode_table_default[] = {
-	// vr_rail, fast ocp: x/10(A), slow ocp: x/10(A), uvp: 1(mV), ovp: 1(mV), v max: 1(mV), lcr(mV), ucr(mV), vout_default(mV)
+	// vr_rail, fast ocp: x/10(A), slow ocp: x/10(A), uvp: 1(mV), ovp: 1(mV), v max: 1(mV), vset min(mV), vset max(mV), vout_default(mV)
 	{ VR_RAIL_E_ASIC_P0V75_NUWA0_VDD, 14300, 14300, 577, 940, 940, 674, 940, 775 },
 	{ VR_RAIL_E_ASIC_P0V75_NUWA1_VDD, 14300, 14300, 577, 940, 940, 674, 940, 775 },
 	{ VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD, 250, 230, 500, 1000, 954, 846, 954, 900 },
@@ -92,8 +92,8 @@ const mps_vr_test_mode_setting_t vr_mps_test_mode_table[] = {
 	uint16_t total_ocp;
 	uint16_t mp2971_uvp_threshold_gain;
 	uint16_t uvp_threshold;
-	uint16_t lcr;
-	uint16_t ucr;
+	uint16_t vset_min;
+	uint16_t vset_max;
 	uint16_t ovp2_threshold;
 	uint16_t ovp1_threshold;
 	uint16_t ovp2;
@@ -157,8 +157,8 @@ const mps_vr_test_mode_setting_t vr_mps_normal_mode_table[] = {
 	uint16_t total_ocp;
 	uint16_t mp2971_uvp_threshold_gain;
 	uint16_t uvp_threshold;
-	uint16_t lcr;
-	uint16_t ucr;
+	uint16_t vset_min;
+	uint16_t vset_max;
 	uint16_t ovp2_threshold;
 	uint16_t ovp1_threshold;
 	uint16_t ovp2;
@@ -460,8 +460,8 @@ static bool set_vr_test_mode_reg(bool is_default)
 			}
 		}
 
-		vout_range_user_settings.change_vout_min[i] = cfg->lcr;
-		vout_range_user_settings.change_vout_max[i] = cfg->ucr;
+		vout_range_user_settings.change_vout_min[i] = cfg->vset_min;
+		vout_range_user_settings.change_vout_max[i] = cfg->vset_max;
 	}
 	return ret;
 }
@@ -521,8 +521,8 @@ static bool set_mps_vr_test_mode_reg(bool is_default)
 			}
 		}
 
-		vout_range_user_settings.change_vout_min[i] = cfg->lcr;
-		vout_range_user_settings.change_vout_max[i] = cfg->ucr;
+		vout_range_user_settings.change_vout_min[i] = cfg->vset_min;
+		vout_range_user_settings.change_vout_max[i] = cfg->vset_max;
 	}
 	return ret;
 }
