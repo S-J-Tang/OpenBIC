@@ -43,8 +43,8 @@ typedef struct {
 	uint16_t uvp;
 	uint16_t ovp;
 	uint16_t vout_max;
-	uint16_t lcr;
-	uint16_t ucr;
+	uint16_t vset_min;
+	uint16_t vset_max;
 	uint16_t vout_default;
 } vr_test_mode_setting_t;
 
@@ -53,8 +53,8 @@ typedef struct {
 	uint16_t total_ocp;
 	uint16_t mp2971_uvp_threshold_gain;
 	uint16_t uvp_threshold;
-	uint16_t lcr;
-	uint16_t ucr;
+	uint16_t vset_min;
+	uint16_t vset_max;
 	uint16_t ovp2_threshold;
 	uint16_t ovp1_threshold;
 	uint16_t ovp2;
