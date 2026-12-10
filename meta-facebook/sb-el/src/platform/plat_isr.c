@@ -301,12 +301,16 @@ static bool asic_spi_write_ods(enum asic_spi_chip chip)
 	return true;
 }
 
-/* HAMSA/NUWA0/NUWA1 always use the same flash vendor, so only HAMSA is probed */
-static uint8_t asic_flash_mfr_id = ASIC_FLASH_MFR_ID_UNKNOWN;
+/*
+ * HAMSA and NUWA may use different flash vendors, but NUWA0/NUWA1 always use
+ * the same one, so only HAMSA and NUWA0 are probed.
+ */
+static uint8_t hamsa_flash_mfr_id = ASIC_FLASH_MFR_ID_UNKNOWN;
+static uint8_t nuwa_flash_mfr_id = ASIC_FLASH_MFR_ID_UNKNOWN;
 
-uint8_t get_asic_flash_mfr_id(void)
+uint8_t get_asic_flash_mfr_id(enum asic_spi_chip chip)
 {
-	return asic_flash_mfr_id;
+	return (chip == ASIC_SPI_HAMSA) ? hamsa_flash_mfr_id : nuwa_flash_mfr_id;
 }
 
 const char *get_asic_flash_vendor_name(uint8_t mfr_id)
@@ -325,10 +329,29 @@ const char *get_asic_flash_vendor_name(uint8_t mfr_id)
 	}
 }
 
+static uint8_t asic_spi_read_flash_mfr_id(enum asic_spi_chip chip)
+{
+	const struct device *flash_dev = device_get_binding(ASIC_SPI_FLASH_DEV_NAME);
+	const struct device *fiu = device_get_binding(SPI_FIU0_DEV_NAME);
+	uint8_t rdid = SPI_NOR_CMD_RDID;
+	uint8_t jedec_id[3] = { 0 };
+
+	if (asic_spi_select(chip) && flash_dev && fiu && !spi_nor_re_init(flash_dev) &&
+	    !fiu_raw_xfer(fiu, &rdid, 1, jedec_id, sizeof(jedec_id))) {
+		LOG_INF("flash vendor: chip %d JEDEC ID %02x %02x %02x (%s)", chip, jedec_id[0],
+			jedec_id[1], jedec_id[2], get_asic_flash_vendor_name(jedec_id[0]));
+		return jedec_id[0];
+	}
+
+	LOG_ERR("flash vendor: failed to read chip %d flash JEDEC ID", chip);
+	return ASIC_FLASH_MFR_ID_UNKNOWN;
+}
+
 static void plat_read_flash_vendor(void)
 {
 	/* flash vendor does not change, read it only once */
-	if (asic_flash_mfr_id != ASIC_FLASH_MFR_ID_UNKNOWN) {
+	if (hamsa_flash_mfr_id != ASIC_FLASH_MFR_ID_UNKNOWN &&
+	    nuwa_flash_mfr_id != ASIC_FLASH_MFR_ID_UNKNOWN) {
 		return;
 	}
 
@@ -339,22 +362,17 @@ static void plat_read_flash_vendor(void)
 		return;
 	}
 
-	const struct device *flash_dev = device_get_binding(ASIC_SPI_FLASH_DEV_NAME);
-	const struct device *fiu = device_get_binding(SPI_FIU0_DEV_NAME);
-	uint8_t rdid = SPI_NOR_CMD_RDID;
-	uint8_t jedec_id[3] = { 0 };
-
-	if (asic_spi_select(ASIC_SPI_HAMSA) && flash_dev && fiu && !spi_nor_re_init(flash_dev) &&
-	    !fiu_raw_xfer(fiu, &rdid, 1, jedec_id, sizeof(jedec_id))) {
-		asic_flash_mfr_id = jedec_id[0];
-		LOG_INF("flash vendor: JEDEC ID %02x %02x %02x (%s)", jedec_id[0], jedec_id[1],
-			jedec_id[2], get_asic_flash_vendor_name(jedec_id[0]));
-	} else {
-		asic_flash_mfr_id = ASIC_FLASH_MFR_ID_UNKNOWN;
-		LOG_ERR("flash vendor: failed to read HAMSA flash JEDEC ID");
+	if (hamsa_flash_mfr_id == ASIC_FLASH_MFR_ID_UNKNOWN) {
+		hamsa_flash_mfr_id = asic_spi_read_flash_mfr_id(ASIC_SPI_HAMSA);
+		gpio_set(SPI_HAMSA_MUX_IN1, 0);
 	}
 
-	gpio_set(SPI_HAMSA_MUX_IN1, 0);
+	/* NUWA0 and NUWA1 use the same flash vendor, probe NUWA0 only */
+	if (nuwa_flash_mfr_id == ASIC_FLASH_MFR_ID_UNKNOWN) {
+		nuwa_flash_mfr_id = asic_spi_read_flash_mfr_id(ASIC_SPI_NUWA0);
+		gpio_set(SPI_NUWA0_MUX_IN1, 0);
+	}
+
 	gpio_set(QSPI_CPLD_SEL_0, 0);
 	gpio_set(QSPI_CPLD_SEL_1, 0);
 
@@ -363,15 +381,28 @@ static void plat_read_flash_vendor(void)
 	}
 }
 
+/*
+ * ODS opcodes are Macronix-specific. On other vendors they map to different
+ * registers (e.g. Winbond 01h writes SR2: CMP/LB OTP bits), so skip them.
+ */
+static bool asic_flash_is_mxic(enum asic_spi_chip chip)
+{
+	uint8_t mfr_id = get_asic_flash_mfr_id(chip);
+
+	if (mfr_id != ASIC_FLASH_MFR_ID_MXIC) {
+		LOG_INF("ODS: chip %d flash vendor 0x%02x (%s) is not Macronix, skip", chip, mfr_id,
+			get_asic_flash_vendor_name(mfr_id));
+		return false;
+	}
+	return true;
+}
+
 static void plat_change_flash_ods(void)
 {
-	/*
-	 * ODS opcodes are Macronix-specific. On other vendors they map to different
-	 * registers (e.g. Winbond 01h writes SR2: CMP/LB OTP bits), so skip them.
-	 */
-	if (asic_flash_mfr_id != ASIC_FLASH_MFR_ID_MXIC) {
-		LOG_INF("ODS: flash vendor 0x%02x (%s) is not Macronix, skip", asic_flash_mfr_id,
-			get_asic_flash_vendor_name(asic_flash_mfr_id));
+	bool do_hamsa = asic_flash_is_mxic(ASIC_SPI_HAMSA);
+	bool do_nuwa = asic_flash_is_mxic(ASIC_SPI_NUWA0);
+
+	if (!do_hamsa && !do_nuwa) {
 		return;
 	}
 
@@ -382,9 +413,9 @@ static void plat_change_flash_ods(void)
 		return;
 	}
 
-	bool ok_hamsa = asic_spi_write_ods(ASIC_SPI_HAMSA);
-	bool ok_nuwa0 = asic_spi_write_ods(ASIC_SPI_NUWA0);
-	bool ok_nuwa1 = asic_spi_write_ods(ASIC_SPI_NUWA1);
+	bool ok_hamsa = do_hamsa && asic_spi_write_ods(ASIC_SPI_HAMSA);
+	bool ok_nuwa0 = do_nuwa && asic_spi_write_ods(ASIC_SPI_NUWA0);
+	bool ok_nuwa1 = do_nuwa && asic_spi_write_ods(ASIC_SPI_NUWA1);
 
 	gpio_set(SPI_HAMSA_MUX_IN1, 0);
 	gpio_set(SPI_NUWA0_MUX_IN1, 0);
@@ -436,9 +467,9 @@ void ISR_GPIO_RST_ARKE_PWR_ON_PLD_R1_N()
 
 		// check RNS vr CML status
 		check_rns_vr_cml_status();
-		// read ASIC flash vendor once (HAMSA only, all ASIC flashes are the same vendor)
+		// read ASIC flash vendor once (HAMSA and NUWA0, NUWA0/1 share the same vendor)
 		plat_read_flash_vendor();
-		// ODS (output driver strength), Macronix only
+		// ODS (output driver strength), Macronix flashes only
 		plat_change_flash_ods();
 		// Allow VR/UBC polling one second after DC power becomes stable.
 		set_sensor_polling_delay_elapsed(false);

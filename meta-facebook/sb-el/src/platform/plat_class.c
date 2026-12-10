@@ -436,9 +436,12 @@ void pal_show_board_types(const struct shell *shell)
 		    (hbm_type == HBM_TYPE_RSVD)      ? "HBM_TYPE_RSVD" :
 						       "not supported");
 	if (is_mb_dc_on()) {
-		uint8_t flash_mfr_id = get_asic_flash_mfr_id();
-		shell_print(shell, "* FLASH_VENDOR:  (0x%02X)%s", flash_mfr_id,
-			    get_asic_flash_vendor_name(flash_mfr_id));
+		uint8_t hamsa_flash_mfr_id = get_asic_flash_mfr_id(ASIC_SPI_HAMSA);
+		uint8_t nuwa_flash_mfr_id = get_asic_flash_mfr_id(ASIC_SPI_NUWA0);
+		shell_print(shell, "* HAMSA_FLASH_VENDOR:   (0x%02X)%s", hamsa_flash_mfr_id,
+			    get_asic_flash_vendor_name(hamsa_flash_mfr_id));
+		shell_print(shell, "* NUWA0/1_FLASH_VENDOR: (0x%02X)%s", nuwa_flash_mfr_id,
+			    get_asic_flash_vendor_name(nuwa_flash_mfr_id));
 	}
 	shell_print(shell, "* I2C connection for NUWA0/1 to MMC: Enable");
 	return;
