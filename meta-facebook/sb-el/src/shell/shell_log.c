@@ -354,13 +354,12 @@ uint8_t normal_error_code_dump(const struct shell *shell, uint16_t err_code, uin
 			shell_print(shell, "cpld offset(0x%x): 0x%02x", MFIO_FOR_ELECTRA, data[0]);
 			shell_print(shell, "asic temp data: 0x%02x", data[1]);
 		} else if (cpld_offset == NUWA_MFIO12_13_14_INPUT) {
-			shell_print(shell, "\tASIC_HBM_TEMP_ERROR");
 			switch (bit_position) {
 			case NUWA0_MFIO13:
-				shell_print(shell, "\tNUWA0_MFIO13");
+				shell_print(shell, "\tNUWA0_MFIO13_ERR_EVENT");
 				break;
 			case NUWA1_MFIO13:
-				shell_print(shell, "\tNUWA1_MFIO13");
+				shell_print(shell, "\tNUWA1_MFIO13_ERR_EVENT");
 				break;
 			default:
 				break;
