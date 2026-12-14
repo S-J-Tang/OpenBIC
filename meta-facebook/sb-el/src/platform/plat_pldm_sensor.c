@@ -119,6 +119,7 @@ static const addr_map_t tmp_addr_map_table[] = {
 	{I2C_BUS2, ASIC_NUWA1_SENSOR1_ADDR, ASIC_NUWA1_SENSOR1_EMC1413_ADDR},
 };
 
+/* Entry 0/1 must stay NUWA0/NUWA1 VDD: index matches fab2_mps_ic_second_source[] */
 static const addr_map_t vr_addr_map_table[] = {
 	{I2C_BUS3, ASIC_P0V75_NUWA0_VDD_ADDR, ASIC_P0V75_NUWA0_VDD_RNS_ADDR,
 	 ASIC_P0V75_NUWA0_VDD_FAB2_ADDR},
@@ -207,6 +208,23 @@ uint8_t convert_tmp_addr(uint8_t bus, uint8_t addr, uint8_t tmp_change_mode)
 
 bool fab2_mps_ic_second_source[2] = { false, false };
 
+/*
+ * Probe NUWA0/NUWA1 VDD 2nd source MPS (MP29526) once at boot.
+ */
+static void probe_fab2_mps_2nd_source(void)
+{
+	for (int i = 0; i < ARRAY_SIZE(fab2_mps_ic_second_source); i++) {
+		I2C_MSG msg = {
+			.bus = vr_addr_map_table[i].sensor_bus,
+			.target_addr = vr_addr_map_table[i].fab2_1nd_addr,
+			.tx_len = 1,
+			.rx_len = 1,
+		};
+		msg.data[0] = PMBUS_REVISION;
+		fab2_mps_ic_second_source[i] = (i2c_master_read_without_error_log(&msg, 0) == 0);
+	}
+}
+
 uint8_t convert_vr_addr(uint8_t bus, uint8_t addr, uint8_t vr_change_mode)
 {
 	for (int i = 0; i < ARRAY_SIZE(vr_addr_map_table); i++) {
@@ -216,33 +234,10 @@ uint8_t convert_vr_addr(uint8_t bus, uint8_t addr, uint8_t vr_change_mode)
 				return vr_addr_map_table[i].fab1_2nd_addr;
 			else if (vr_change_mode == FAB2_1ND_MPS &&
 				 vr_addr_map_table[i].fab2_1nd_addr != 0) {
-				I2C_MSG msg = {
-					.bus = bus,
-					.target_addr = vr_addr_map_table[i].fab2_1nd_addr,
-					.tx_len = 1,
-					.rx_len = 1,
-				};
-				msg.data[0] = PMBUS_REVISION;
-
-				/*
-				 * NUWA0 and NUWA1 are separate physical chips on
-				 * separate buses/addresses; each rail's probe result
-				 * must be tracked independently, or a success on one
-				 * rail incorrectly marks the other rail as MPS too
-				 * even when its own probe failed and its address was
-				 * never actually switched.
-				 */
-				if (i2c_master_read_without_error_log(&msg, 0) == 0) {
-					if (bus == I2C_BUS3 && addr == ASIC_P0V75_NUWA0_VDD_ADDR)
-						fab2_mps_ic_second_source
-							[VR_RAIL_E_ASIC_P0V75_NUWA0_VDD] = true;
-					else if (bus == I2C_BUS2 &&
-						 addr == ASIC_P0V75_NUWA1_VDD_ADDR)
-						fab2_mps_ic_second_source
-							[VR_RAIL_E_ASIC_P0V75_NUWA1_VDD] = true;
-					return vr_addr_map_table[i].fab2_1nd_addr;
-				}
-				return vr_addr_map_table[i].fab1_1nd_addr;
+				/* Probed once in probe_fab2_mps_2nd_source() */
+				return fab2_mps_ic_second_source[i] ?
+					       vr_addr_map_table[i].fab2_1nd_addr :
+					       addr;
 			} else if (vr_change_mode == FAB1_1ND_MPS || vr_change_mode == FAB2_1ND_MPS)
 				LOG_DBG("don't need to change VR address");
 			else
@@ -289,7 +284,7 @@ uint8_t check_sensor_type(uint8_t sensor_num)
 }
 
 #define ARKE_REMOTE_TEMP_SENSOR(sensor_num, reg, warning_high_value, critical_high_value)          \
-	{                                                                                     \
+	{                                                                                          \
 		.pdr_numeric_sensor = {                                                         \
 			.pdr_common_header = { .record_handle = 0,                                \
 					       .PDR_header_version = 1,                            \
@@ -315,7 +310,7 @@ uint8_t check_sensor_type(uint8_t sensor_num)
 				     .access_checker = is_arke_smbus_access,                       \
 				     .sample_count = SAMPLE_COUNT_DEFAULT,                         \
 				     .cache_status = PLDM_SENSOR_INITIALIZING,                     \
-				     .post_sensor_read_hook = post_arke_sensor_read },             \
+				     .post_sensor_read_hook = post_arke_sensor_read },  \
 	}
 
 #define TMP_LOCAL_TEMP_SENSOR(sensor_num, sensor_port, sensor_addr)                                \
@@ -11466,6 +11461,9 @@ void change_sensor_cfg(uint8_t asic_board_id, uint8_t tmp_module, uint8_t vr_mod
 		}
 	}
 
+	if (vr_change_mode == FAB2_1ND_MPS)
+		probe_fab2_mps_2nd_source();
+
 	// TMP sensor
 	LOG_INF("tmp change mode: 0x%x", tmp_change_mode);
 	/* TEMP_SENSOR_THREAD_ID only */
@@ -11578,9 +11576,10 @@ void change_sensor_cfg(uint8_t asic_board_id, uint8_t tmp_module, uint8_t vr_mod
 					vr_table[j].pldm_sensor_cfg.type = sensor_dev_raa229140a;
 			}
 
+			uint8_t old_addr = vr_table[j].pldm_sensor_cfg.target_addr;
 			bus = vr_table[j].pldm_sensor_cfg.port;
-			vr_table[j].pldm_sensor_cfg.target_addr = convert_vr_addr(
-				bus, vr_table[j].pldm_sensor_cfg.target_addr, vr_change_mode);
+			vr_table[j].pldm_sensor_cfg.target_addr =
+				convert_vr_addr(bus, old_addr, vr_change_mode);
 			if ((num >= SENSOR_NUM_ASIC_P0V75_NUWA0_VDD_TEMP_C &&
 			     num <= SENSOR_NUM_ASIC_P0V75_NUWA0_VDD_PWR_W &&
 			     fab2_mps_ic_second_source[VR_RAIL_E_ASIC_P0V75_NUWA0_VDD]) ||
@@ -11589,9 +11588,10 @@ void change_sensor_cfg(uint8_t asic_board_id, uint8_t tmp_module, uint8_t vr_mod
 			     fab2_mps_ic_second_source[VR_RAIL_E_ASIC_P0V75_NUWA1_VDD])) {
 				vr_table[j].pldm_sensor_cfg.type = sensor_dev_mp29526;
 			}
-			LOG_INF("change VR sensors 0x%x address to 0x%x",
-				vr_table[j].pldm_sensor_cfg.num, vr_table[j].pldm_sensor_cfg.target_addr);
-			
+			/* Only log sensors whose address was actually changed */
+			if (vr_table[j].pldm_sensor_cfg.target_addr != old_addr)
+				LOG_INF("change VR sensors 0x%x address to 0x%x", num,
+					vr_table[j].pldm_sensor_cfg.target_addr);
 		}
 	}
 

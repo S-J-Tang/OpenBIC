@@ -360,10 +360,13 @@ uint8_t get_vr_vendor_module()
 	return vr_vendor_module;
 }
 
+/* CPLD 0x0C/0x0E, or 2nd source MPS probed at boot (FAB2 CPLD doesn't report it) */
 bool is_vr_vendor_2nd_mps(void)
 {
 	return (vr_vendor_module == DELTA_UBC_AND_2ND_MPS_VR ||
-		vr_vendor_module == LUXSHURE_UBC_AND_2ND_MPS_VR);
+		vr_vendor_module == LUXSHURE_UBC_AND_2ND_MPS_VR ||
+		fab2_mps_ic_second_source[VR_RAIL_E_ASIC_P0V75_NUWA0_VDD] ||
+		fab2_mps_ic_second_source[VR_RAIL_E_ASIC_P0V75_NUWA1_VDD]);
 }
 
 uint8_t get_ubc_module()
