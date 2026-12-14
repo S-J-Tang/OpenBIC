@@ -15,6 +15,7 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 #include <logging/log.h>
 
 #include "plat_class.h"
@@ -239,15 +240,70 @@ void init_vr_vendor_type(void)
 		ubc_module_name[ubc_module], vr_module_name[vr_module]);
 }
 
+/* DVT1(FAB3) boards that use DBB ASIC, identified by FRU board serial; others are QCP1 */
+static const char *const dbb_board_serials[] = {
+	"TW0335563900001", "TW0335563900003", "TW0335563900004", "TW0335564000001",
+	"TW0345563900001", "TW0355563900001", "TW0355563900002", "TW0355563900003",
+	"TW0355563900004", "TW0355563900005", "TW0355563900006", "TW0355564000001",
+	"TW0355564000002", "TW0355564000003", "TW0355564000004", "TW0355564000005",
+	"TW0355564000006", "TW0365564100001", "TW0365564100002", "TW0365564100003",
+	"TW0365564100004", "TW0365564100005", "TW0365564100006", "TW0365564100007",
+	"TW0365564100008", "TW0365564100009", "TW0365564100010", "TW0365564100011",
+	"TW0365564100012", "TW0375564100001", "TW0375564100002", "TW0375564100003",
+	"TW0375564100004", "TW0375564100005", "TW0375564100006", "TW0375564100007",
+	"TW0375564100008", "TW0375564100009", "TW0375564100010", "TW0375564100011",
+	"TW0375564100012",
+};
+
+static bool is_dbb_board_serial(const FRU_INFO *fru)
+{
+	const char *serial = fru->board.board_serial;
+	/* Ignore trailing spaces / padding in the FRU field */
+	size_t len = strnlen(serial, sizeof(fru->board.board_serial));
+	while ((len > 0) && (serial[len - 1] == ' ')) {
+		len--;
+	}
+
+	for (size_t i = 0; i < ARRAY_SIZE(dbb_board_serials); i++) {
+		if ((strlen(dbb_board_serials[i]) == len) &&
+		    !strncmp(serial, dbb_board_serials[i], len)) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/* Must be called after init_fru_info(): DVT1(FAB3) uses FRU board serial */
 void init_asic_type()
 {
-	// ASIC_TYPE_ID1/ASIC_TYPE_ID0 are only available from DVT1(FAB3)
-	if (board_rev_id < REV_ID_DVT1_FAB3 || board_rev_id >= REV_ID_UNKNOWN) {
+	if (board_rev_id >= REV_ID_UNKNOWN) {
 		asic_type = ASIC_TYPE_UNKNOWN;
 		return;
 	}
 
-	// ASIC_TYPE_ID1/ASIC_TYPE_ID0: 00: DBB, 01: QCP1, 10: QCP2, 11: QCP3
+	/* Before DVT1(FAB3): always DBB */
+	if (board_rev_id < REV_ID_DVT1_FAB3) {
+		asic_type = ASIC_TYPE_DBB;
+		LOG_INF("ASIC type: 0x%x (before FAB3, default DBB)", asic_type);
+		return;
+	}
+
+	/* DVT1(FAB3): DBB if board serial is in the DBB list, otherwise QCP1 */
+	if (board_rev_id == REV_ID_DVT1_FAB3) {
+		const FRU_INFO *fru = get_fru_info();
+		if (!fru) {
+			LOG_ERR("FRU info not available, can't get ASIC type by board serial");
+			asic_type = ASIC_TYPE_UNKNOWN;
+			return;
+		}
+
+		asic_type = is_dbb_board_serial(fru) ? ASIC_TYPE_DBB : ASIC_TYPE_QCP1;
+		LOG_INF("ASIC type: 0x%x (FAB3, by board serial)", asic_type);
+		return;
+	}
+
+	/* From DVT2(FAB4): ASIC_TYPE_ID1/ASIC_TYPE_ID0: 00: DBB, 01: QCP1, 10: QCP2, 11: QCP3 */
 	int id0 = gpio_get(ASIC_TYPE_ID0);
 	int id1 = gpio_get(ASIC_TYPE_ID1);
 
@@ -258,7 +314,7 @@ void init_asic_type()
 	}
 
 	asic_type = (uint8_t)(((id1 & 0x1) << 1) | (id0 & 0x1));
-	LOG_INF("ASIC type: 0x%x", asic_type);
+	LOG_INF("ASIC type: 0x%x (by GPIO)", asic_type);
 }
 
 void init_hbm_type(void)
@@ -282,7 +338,6 @@ void init_plat_config()
 	init_board_stage();
 	init_tmp_vendor_type();
 	init_vr_vendor_type();
-	init_asic_type();
 	init_hbm_type();
 	// cpld fru offset 0: slot
 	plat_cpld_eerprom_read(&mmc_slot, MMC_SLOT_USER_SETTING_OFFSET, 1);
@@ -423,12 +478,14 @@ void pal_show_board_types(const struct shell *shell)
 		    (adc_type == ADI_AD4058) ? "ADI_AD4058" :
 		    (adc_type == TIC_ADS7066) ? "TI_ADS7066" : "not supported");
 
-	shell_print(shell, "* ASIC_TYPE:     (0x%02X)%s", asic_type,
-		    (asic_type == ASIC_TYPE_DBB)  ? "ASIC_TYPE_DBB" :
-		    (asic_type == ASIC_TYPE_QCP1) ? "ASIC_TYPE_QCP1" :
-		    (asic_type == ASIC_TYPE_QCP2) ? "ASIC_TYPE_QCP2" :
-		    (asic_type == ASIC_TYPE_QCP3) ? "ASIC_TYPE_QCP3" :
-						    "not supported");
+	if (board_rev_id >= REV_ID_DVT1_FAB3) {
+		shell_print(shell, "* ASIC_TYPE:     (0x%02X)%s", asic_type,
+			    (asic_type == ASIC_TYPE_DBB)  ? "ASIC_TYPE_DBB" :
+			    (asic_type == ASIC_TYPE_QCP1) ? "ASIC_TYPE_QCP1" :
+			    (asic_type == ASIC_TYPE_QCP2) ? "ASIC_TYPE_QCP2" :
+			    (asic_type == ASIC_TYPE_QCP3) ? "ASIC_TYPE_QCP3" :
+							    "not supported");
+	}
 	shell_print(shell, "* HBM_TYPE:      (0x%02X)%s", hbm_type,
 		    (hbm_type == HBM_TYPE_MICRON)    ? "HBM_TYPE_MICRON" :
 		    (hbm_type == HBM_TYPE_SAMSUNG)   ? "HBM_TYPE_SAMSUNG" :

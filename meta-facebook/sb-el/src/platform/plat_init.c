@@ -75,8 +75,10 @@ void pal_set_sys_status()
 void pal_post_init()
 {
 	plat_mctp_init();
-	/* FRU must be parsed before user_settings_init(): bootstrap preset uses board serial */
+	/* FRU must be parsed before init_asic_type(): FAB3 ASIC type uses board serial */
 	init_fru_info();
+	/* ASIC type must be set before user_settings_init(): bootstrap preset uses it */
+	init_asic_type();
 	user_settings_init();
 	plat_adc_electra_init();
 	plat_power_capping_init();

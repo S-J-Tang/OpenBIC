@@ -101,6 +101,7 @@ enum HBM_TYPE {
 };
 
 void init_plat_config();
+void init_asic_type();
 uint8_t get_vr_module();
 uint8_t get_vr_vendor_module();
 bool is_vr_vendor_2nd_mps(void);
