@@ -169,8 +169,8 @@ const mps_vr_test_mode_setting_t vr_mps_normal_mode_table[] = {
 	*/
 	{ VR_RAIL_E_ASIC_P0V75_NUWA0_VDD, 1424, NO_USE, 200, 652, 848, NO_USE, NO_USE, NO_ACTION,
 	  940, 750, 848, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_NUWA1_VDD, 1424, NO_USE, 200, 782, 918, NO_USE, NO_USE, 850, 940,
-	  750, 918, NO_USE },
+	{ VR_RAIL_E_ASIC_P0V75_NUWA1_VDD, 1424, NO_USE, 200, 782, 918, NO_USE, NO_USE, NO_ACTION,
+	  940, 750, 918, NO_USE },
 	{ VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD, 23, 0, 200, 846, 960, NO_USE, NO_USE, 1300, 1010, 900,
 	  960, NO_USE },
 	{ VR_RAIL_E_ASIC_P0V75_OWL_E_TRVDD, 12, 0, 175, 705, 810, NO_USE, NO_USE, 865, 910, 750,
@@ -567,13 +567,14 @@ void vr_test_mode_enable(bool onoff)
 			action = LATCH_OFF;
 			div_en = ENABLE;
 		}
+		// NUWA0/1 (mp29816a/mp29526): ovp2 action is no action in both normal and test mode
+		uint16_t nuwa_ovp2_action = NO_ACTION;
 		for (uint8_t i = 0; i <= VR_RAIL_E_ASIC_P0V75_NUWA1_VDD; i++) {
-			// set ovp2 action to no action
 			if (!fab2_mps_ic_second_source[i]) {
-				if (set_vr_mp29816a_reg(i, &action, OVP_2_ACTION))
+				if (set_vr_mp29816a_reg(i, &nuwa_ovp2_action, OVP_2_ACTION))
 					LOG_ERR("set vr %d ovp2 action fail!", i);
 			} else {
-				if (set_vr_mp29526_reg(i, &action, OVP_2_ACTION))
+				if (set_vr_mp29526_reg(i, &nuwa_ovp2_action, OVP_2_ACTION))
 					LOG_ERR("set vr %d ovp2 action fail!", i);
 			}
 		}

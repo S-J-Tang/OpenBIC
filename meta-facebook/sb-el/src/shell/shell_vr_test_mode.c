@@ -164,8 +164,9 @@ void cmd_vr_test_mode_show_val(const struct shell *shell, size_t argc, char **ar
 				uint8_t rail = cfg->vr_rail;
 				uint16_t vout = 0;
 				int32_t uvp_show = 0;
-				get_vr_mp2971_reg(rail, &vout, VOUT_COMMAND);
 				if (i >= VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD) {
+					/* mp2971 rails only; NUWA0/1 are not mp2971 */
+					get_vr_mp2971_reg(rail, &vout, VOUT_COMMAND);
 					/* uvp = vout- 400 mv (default) */
 					uvp_show = (int32_t)vout - 400;
 					if (uvp_show < 0)

@@ -621,19 +621,19 @@ bool post_vr_read(sensor_cfg *cfg, void *args, int *const reading)
 
 	/* set reading val to 0 if reading val is negative */
 	if (reading != NULL && cfg->offset != PMBUS_READ_TEMPERATURE_1) {
-	sensor_val tmp_reading;
-	tmp_reading.integer = (int16_t)(*reading & 0xFFFF);
-	tmp_reading.fraction = (int16_t)((*reading >> 16) & 0xFFFF);
+		sensor_val tmp_reading;
+		tmp_reading.integer = (int16_t)(*reading & 0xFFFF);
+		tmp_reading.fraction = (int16_t)((*reading >> 16) & 0xFFFF);
 
-	/* sensor_value = 1000 times of true value */
-	int32_t sensor_value = tmp_reading.integer * 1000 + tmp_reading.fraction;
+		/* sensor_value = 1000 times of true value */
+		int32_t sensor_value = tmp_reading.integer * 1000 + tmp_reading.fraction;
 
-	if (sensor_value < 0) {
-		// LOG_DBG("Original sensor reading: integer = %d, fraction = %d (combined value * 1000: %d)",
-		// 	tmp_reading.integer, tmp_reading.fraction, sensor_value);
-		*reading = 0;
-		// LOG_DBG("Negative sensor reading detected. Set reading to 0x%x", *reading);
-	}
+		if (sensor_value < 0) {
+			// LOG_DBG("Original sensor reading: integer = %d, fraction = %d (combined value * 1000: %d)",
+			// 	tmp_reading.integer, tmp_reading.fraction, sensor_value);
+			*reading = 0;
+			// LOG_DBG("Negative sensor reading detected. Set reading to 0x%x", *reading);
+		}
 	}
 
 	post_sensor_reading_hook_func(cfg->num);
@@ -1653,7 +1653,8 @@ int set_vr_mp29526_reg(uint8_t rail, uint16_t *set_value, uint8_t set_reg)
 
 	switch (set_reg) {
 	case UVP_THRESHOLD:
-		if (!mp29526_set_uvp_threshold(cfg, pre_proc_args->vr_page, set_value)) {
+		/* Same as mp29816a: offset below VID (mV) -> UV_VID_THR (07h), not abs 44h */
+		if (!mp29526_set_uv_vid_threshold(cfg, pre_proc_args->vr_page, *set_value)) {
 			LOG_ERR("The VR mp29526 uvp threshold setting failed");
 			goto err;
 		}
@@ -1715,13 +1716,17 @@ int get_vr_mp29526_reg(uint8_t rail, uint16_t *get_data, uint8_t get_reg)
 	}
 
 	vr_pre_proc_arg *pre_proc_args = (vr_pre_proc_arg *)cfg->pre_sensor_read_args;
+	uint16_t vout = 0, vid_thr = 0;
 
 	switch (get_reg) {
 	case UVP:
-		if (!mp29526_get_uvp(cfg, pre_proc_args->vr_page, get_data)) {
-			LOG_ERR("The VR mp29526 uvp threshold setting failed");
+		/* Same as mp29816a: absolute UVP = VOUT - UV_VID_THR (07h) */
+		if (!mp29526_get_vout_command(cfg, pre_proc_args->vr_page, &vout) ||
+		    !mp29526_get_uv_vid_threshold(cfg, pre_proc_args->vr_page, &vid_thr)) {
+			LOG_ERR("The VR mp29526 uvp threshold reading failed");
 			goto err;
 		}
+		*get_data = (vout > vid_thr) ? (vout - vid_thr) : 0;
 		break;
 	case VOUT_MAX:
 		if (!mp29526_get_vout_max(cfg, pre_proc_args->vr_page, get_data)) {
@@ -1754,10 +1759,13 @@ int get_vr_mp29526_reg(uint8_t rail, uint16_t *get_data, uint8_t get_reg)
 		}
 		break;
 	case OVP_2:
-		if (!mp29526_get_ovp_2(cfg, pre_proc_args->vr_page, get_data)) {
-			LOG_ERR("The VR mp29526 ovp 2 setting failed");
+		/* Same as mp29816a: absolute OVP2 = VOUT + OV_VID_THR (06h) */
+		if (!mp29526_get_vout_command(cfg, pre_proc_args->vr_page, &vout) ||
+		    !mp29526_get_ovp_2(cfg, pre_proc_args->vr_page, &vid_thr)) {
+			LOG_ERR("The VR mp29526 ovp 2 reading failed");
 			goto err;
 		}
+		*get_data = vout + vid_thr;
 		break;
 	default:
 		LOG_ERR("Unsupport VR mp29526 getting reg (0x%x)", get_reg);

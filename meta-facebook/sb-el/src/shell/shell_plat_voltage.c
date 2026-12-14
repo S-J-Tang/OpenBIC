@@ -19,6 +19,7 @@
 #include <logging/log.h>
 #include "sensor.h"
 #include "plat_hook.h"
+#include "plat_pldm_sensor.h"
 #include "plat_class.h"
 #include "plat_gpio.h"
 #include "plat_event.h"
@@ -289,13 +290,26 @@ static bool ovp_uvp_check(const struct shell *shell, const char *rail_str, enum 
 	return true;
 }
 
+/* NUWA0/1 VDD is MP29816A, or MP29526 on 2nd source boards (probed at boot) */
+static int nuwa_vr_get_reg(enum VR_RAIL_E rail, uint16_t *val, uint8_t reg)
+{
+	return fab2_mps_ic_second_source[rail] ? get_vr_mp29526_reg(rail, val, reg) :
+						 get_vr_mp29816a_reg(rail, val, reg);
+}
+
+static int nuwa_vr_set_reg(enum VR_RAIL_E rail, uint16_t *val, uint8_t reg)
+{
+	return fab2_mps_ic_second_source[rail] ? set_vr_mp29526_reg(rail, val, reg) :
+						 set_vr_mp29816a_reg(rail, val, reg);
+}
+
 static int cmd_ovp_get(const struct shell *shell, size_t argc, char **argv)
 {
 	enum VR_RAIL_E rail;
 	if (!ovp_uvp_check(shell, argv[1], &rail))
 		return -1;
 	uint16_t val = 0;
-	if (get_vr_mp29816a_reg(rail, &val, OVP_1) != 0) {
+	if (nuwa_vr_get_reg(rail, &val, OVP_1) != 0) {
 		shell_error(shell, "OVP get fail");
 		return -1;
 	}
@@ -309,7 +323,12 @@ static int cmd_ovp_set(const struct shell *shell, size_t argc, char **argv)
 	if (!ovp_uvp_check(shell, argv[1], &rail))
 		return -1;
 	uint16_t val = (uint16_t)strtol(argv[2], NULL, 0);
-	if (set_vr_mp29816a_reg(rail, &val, OVP_1) != 0) {
+	// ovp should be <= 940 mV (NUWA0/1 ovp1: 940 mV)
+	if (val > 940) {
+		shell_error(shell, "OVP target out of range, should be <= 940 mV");
+		return -1;
+	}
+	if (nuwa_vr_set_reg(rail, &val, OVP_1) != 0) {
 		shell_error(shell, "OVP set fail");
 		return -1;
 	}
@@ -323,7 +342,7 @@ static int cmd_uvp_get(const struct shell *shell, size_t argc, char **argv)
 	if (!ovp_uvp_check(shell, argv[1], &rail))
 		return -1;
 	uint16_t val = 0;
-	if (get_vr_mp29816a_reg(rail, &val, UVP) != 0) {
+	if (nuwa_vr_get_reg(rail, &val, UVP) != 0) {
 		shell_error(shell, "UVP get fail");
 		return -1;
 	}
@@ -338,7 +357,7 @@ static int cmd_uvp_set(const struct shell *shell, size_t argc, char **argv)
 		return -1;
 	uint16_t target = (uint16_t)strtol(argv[2], NULL, 0);
 	uint16_t vout_cmd = 0;
-	if (get_vr_mp29816a_reg(rail, &vout_cmd, VOUT_COMMAND) != 0) {
+	if (nuwa_vr_get_reg(rail, &vout_cmd, VOUT_COMMAND) != 0) {
 		shell_error(shell, "UVP set fail");
 		return -1;
 	}
@@ -366,7 +385,7 @@ static int cmd_uvp_set(const struct shell *shell, size_t argc, char **argv)
 			    max_uvp - 100, max_uvp - 150, min_uvp);
 		return -1;
 	}
-	if (set_vr_mp29816a_reg(rail, &offset, UVP_THRESHOLD) != 0) {
+	if (nuwa_vr_set_reg(rail, &offset, UVP_THRESHOLD) != 0) {
 		shell_error(shell, "UVP set fail");
 		return -1;
 	}
