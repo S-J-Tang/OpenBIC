@@ -40,6 +40,7 @@
 #include "plat_util.h"
 #include "shell_plat_average_power.h"
 #include "plat_adc.h"
+#include "plat_vr_test_mode.h"
 
 LOG_MODULE_REGISTER(plat_hook);
 
@@ -139,6 +140,117 @@ bool post_adc_sensor_read(sensor_cfg *cfg, void *args, int *reading)
 	sval->integer = val;
 	sval->fraction = (val - sval->integer) * 1000;
 	cfg->cache_status = SENSOR_READ_SUCCESS;
+
+	return true;
+}
+
+/*
+ * VOUT max/min and IOUT peak sensors. Only the NUWA0/1 VDD rails' RNS
+ * (RAA228249, read over DMA) parts support them for now.
+ */
+enum VR_LIMIT_TYPE_E {
+	VR_LIMIT_VOUT_MAX,
+	VR_LIMIT_VOUT_MIN,
+	VR_LIMIT_IOUT_MAX,
+};
+
+typedef struct {
+	uint8_t sensor_num;
+	uint8_t rail;
+	uint8_t type;
+	uint16_t rns_dma_reg;
+} vr_limit_sensor_t;
+
+static const vr_limit_sensor_t vr_limit_sensor_table[] = {
+	{ SENSOR_NUM_ASIC_P0V75_NUWA0_VMAX_VOLT_V, VR_RAIL_E_ASIC_P0V75_NUWA0_VDD,
+	  VR_LIMIT_VOUT_MAX, VR_VOUT_MAX_DMA_ADDR },
+	{ SENSOR_NUM_ASIC_P0V75_NUWA0_VMIN_VOLT_V, VR_RAIL_E_ASIC_P0V75_NUWA0_VDD,
+	  VR_LIMIT_VOUT_MIN, VR_VOUT_MIN_DMA_ADDR },
+	{ SENSOR_NUM_ASIC_P0V75_NUWA0_IMAX_CURR_A, VR_RAIL_E_ASIC_P0V75_NUWA0_VDD,
+	  VR_LIMIT_IOUT_MAX, VR_IOUT_MAX_DMA_ADDR },
+	{ SENSOR_NUM_ASIC_P0V75_NUWA1_VMAX_VOLT_V, VR_RAIL_E_ASIC_P0V75_NUWA1_VDD,
+	  VR_LIMIT_VOUT_MAX, VR_VOUT_MAX_DMA_ADDR },
+	{ SENSOR_NUM_ASIC_P0V75_NUWA1_VMIN_VOLT_V, VR_RAIL_E_ASIC_P0V75_NUWA1_VDD,
+	  VR_LIMIT_VOUT_MIN, VR_VOUT_MIN_DMA_ADDR },
+	{ SENSOR_NUM_ASIC_P0V75_NUWA1_IMAX_CURR_A, VR_RAIL_E_ASIC_P0V75_NUWA1_VDD,
+	  VR_LIMIT_IOUT_MAX, VR_IOUT_MAX_DMA_ADDR },
+};
+
+static const vr_limit_sensor_t *find_vr_limit_sensor(uint8_t sensor_num)
+{
+	for (uint8_t i = 0; i < ARRAY_SIZE(vr_limit_sensor_table); i++) {
+		if (vr_limit_sensor_table[i].sensor_num == sensor_num)
+			return &vr_limit_sensor_table[i];
+	}
+	return NULL;
+}
+
+static sensor_cfg *get_vr_limit_rail_cfg(const vr_limit_sensor_t *entry)
+{
+	return get_sensor_cfg_by_sensor_id(vr_rail_table[entry->rail].sensor_id);
+}
+
+bool plat_vr_limit_sensor_supported(uint8_t sensor_num)
+{
+	const vr_limit_sensor_t *entry = find_vr_limit_sensor(sensor_num);
+	if (entry == NULL)
+		return false;
+
+	sensor_cfg *cfg = get_vr_limit_rail_cfg(entry);
+	if (cfg == NULL)
+		return false;
+
+	return (cfg->type == sensor_dev_raa228249);
+}
+
+static bool get_rns_vr_limit_value(const vr_limit_sensor_t *entry, float *val)
+{
+	uint8_t data[2] = { 0 };
+	if (!dma_read_vr(entry->rail, entry->rns_dma_reg, data, sizeof(data)))
+		return false;
+
+	uint16_t raw = (data[1] << 8) | data[0];
+	if (entry->type == VR_LIMIT_IOUT_MAX)
+		*val = raw * 0.1f; /* 0.1 A/LSB */
+	else
+		*val = raw * 0.001f; /* 1 mV/LSB */
+
+	return true;
+}
+
+bool plat_get_vr_limit_value(uint8_t sensor_num, float *val)
+{
+	CHECK_NULL_ARG_WITH_RETURN(val, false);
+
+	const vr_limit_sensor_t *entry = find_vr_limit_sensor(sensor_num);
+	if (entry == NULL)
+		return false;
+
+	sensor_cfg *cfg = get_vr_limit_rail_cfg(entry);
+	if (cfg == NULL)
+		return false;
+
+	switch (cfg->type) {
+	case sensor_dev_raa228249:
+		return get_rns_vr_limit_value(entry, val);
+	default:
+		return false;
+	}
+}
+
+bool post_vr_limit_sensor_read(sensor_cfg *cfg, void *args, int *reading)
+{
+	CHECK_NULL_ARG_WITH_RETURN(cfg, false);
+	CHECK_NULL_ARG_WITH_RETURN(reading, false);
+	ARG_UNUSED(args);
+
+	float val = 0;
+	if (!plat_get_vr_limit_value(cfg->num, &val))
+		return false;
+
+	sensor_val *sval = (sensor_val *)reading;
+	sval->integer = (int16_t)val;
+	sval->fraction = (int16_t)((val - sval->integer) * 1000);
 
 	return true;
 }

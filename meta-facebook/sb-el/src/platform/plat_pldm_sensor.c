@@ -280,6 +280,10 @@ uint8_t check_sensor_type(uint8_t sensor_num)
 	if (sensor_num <= SENSOR_NUM_ASIC_IMON_NUWA1_VDD_CURR_A)
 		return VR_SENSOR_THREAD_ID;
 
+	/* VR VOUT max/min and IOUT peak virtual sensors */
+	if (sensor_num <= SENSOR_NUM_ASIC_P0V75_NUWA1_IMAX_CURR_A)
+		return VR_SENSOR_THREAD_ID;
+
 	return MAX_SENSOR_THREAD_ID;
 }
 
@@ -1169,6 +1173,43 @@ pldm_sensor_info plat_pldm_sensor_temp_table[] = {
 				     .sample_count = SAMPLE_COUNT_DEFAULT,                           \
 				     .cache_status = PLDM_SENSOR_INITIALIZING,                       \
 				     .post_sensor_read_hook = post_adc_sensor_read },                 \
+	}
+
+/*
+ * Reading comes from post_vr_limit_sensor_read(), which reads the VR rail itself.
+ * thresholds: 0 = disabled, or UP_THRESHOLD_CRIT / LOW_THRESHOLD_CRIT.
+ * ucr / lcr are scaled by PLAT_SENSOR_UNIT_MODIFIER (e.g. 0.94 V -> 9400).
+ * sensor_port only documents which bus the rail sits on; it is not used for access.
+ * The real port / address / type come from the rail's VR sensor cfg (vr_rail_table),
+ * which change_sensor_cfg() updates per VR vendor and board revision.
+ */
+#define VR_LIMIT_SENSOR(sensor_num, unit, sensor_port, thresholds, ucr, lcr)                  \
+	{                                                                                      \
+		.pdr_numeric_sensor = {                                                          \
+			.pdr_common_header = { .record_handle = 0,                                 \
+					       .PDR_header_version = 1,                             \
+					       .PDR_type = PLDM_NUMERIC_SENSOR_PDR },               \
+			.sensor_id = sensor_num,                                                     \
+			.entity_instance_number = sensor_num,                                       \
+			.sensor_auxiliary_names_pdr = 1,                                            \
+			.base_unit = unit,                                                          \
+			.unit_modifier = PLAT_SENSOR_UNIT_MODIFIER,                              \
+			.sensor_data_size = 0x04,                                                   \
+			.resolution = 1,                                                            \
+			.supported_thresholds = thresholds,                                         \
+			.update_interval = UPDATE_INTERVAL_1S,                                      \
+			.range_field_format = 0x04,                                                 \
+			.critical_high = ucr,                                                       \
+			.critical_low = lcr,                                                        \
+		},                                                                                 \
+		.pldm_sensor_cfg = { .num = sensor_num,                                          \
+				     .type = sensor_dev_virtual_device,                             \
+				     .port = sensor_port,                                          \
+				     .target_addr = 0,                                             \
+				     .access_checker = is_vr_limit_sensor_access,                   \
+				     .sample_count = SAMPLE_COUNT_DEFAULT,                           \
+				     .cache_status = PLDM_SENSOR_INITIALIZING,                       \
+				     .post_sensor_read_hook = post_vr_limit_sensor_read },            \
 	}
 
 pldm_sensor_info plat_pldm_sensor_vr_table[] = {
@@ -7438,6 +7479,12 @@ pldm_sensor_info plat_pldm_sensor_vr_table[] = {
 	},
 	ADC_CURRENT_SENSOR(SENSOR_NUM_ASIC_IMON_NUWA0_VDD_CURR_A),
 	ADC_CURRENT_SENSOR(SENSOR_NUM_ASIC_IMON_NUWA1_VDD_CURR_A),
+	VR_LIMIT_SENSOR(SENSOR_NUM_ASIC_P0V75_NUWA0_VMAX_VOLT_V, 0x05, I2C_BUS3, 0, 0, 0),
+	VR_LIMIT_SENSOR(SENSOR_NUM_ASIC_P0V75_NUWA0_VMIN_VOLT_V, 0x05, I2C_BUS3, 0, 0, 0),
+	VR_LIMIT_SENSOR(SENSOR_NUM_ASIC_P0V75_NUWA0_IMAX_CURR_A, 0x06, I2C_BUS3, 0, 0, 0),
+	VR_LIMIT_SENSOR(SENSOR_NUM_ASIC_P0V75_NUWA1_VMAX_VOLT_V, 0x05, I2C_BUS2, 0, 0, 0),
+	VR_LIMIT_SENSOR(SENSOR_NUM_ASIC_P0V75_NUWA1_VMIN_VOLT_V, 0x05, I2C_BUS2, 0, 0, 0),
+	VR_LIMIT_SENSOR(SENSOR_NUM_ASIC_P0V75_NUWA1_IMAX_CURR_A, 0x06, I2C_BUS2, 0, 0, 0),
 	{
 		{
 			// SENSOR_NUM_PDB1_VOLT_VBUS_A
@@ -9177,6 +9224,18 @@ PDR_sensor_auxiliary_names plat_pdr_sensor_aux_names_table[] = {
 				  "ASIC_IMON_NUWA0_VDD_CURR_A"),
 	ARKE_REMOTE_TEMP_AUX_NAME(SENSOR_NUM_ASIC_IMON_NUWA1_VDD_CURR_A,
 				  "ASIC_IMON_NUWA1_VDD_CURR_A"),
+	ARKE_REMOTE_TEMP_AUX_NAME(SENSOR_NUM_ASIC_P0V75_NUWA0_VMAX_VOLT_V,
+				  "ASIC_P0V75_NUWA0_VMAX_VOLT_V"),
+	ARKE_REMOTE_TEMP_AUX_NAME(SENSOR_NUM_ASIC_P0V75_NUWA0_VMIN_VOLT_V,
+				  "ASIC_P0V75_NUWA0_VMIN_VOLT_V"),
+	ARKE_REMOTE_TEMP_AUX_NAME(SENSOR_NUM_ASIC_P0V75_NUWA0_IMAX_CURR_A,
+				  "ASIC_P0V75_NUWA0_IMAX_CURR_A"),
+	ARKE_REMOTE_TEMP_AUX_NAME(SENSOR_NUM_ASIC_P0V75_NUWA1_VMAX_VOLT_V,
+				  "ASIC_P0V75_NUWA1_VMAX_VOLT_V"),
+	ARKE_REMOTE_TEMP_AUX_NAME(SENSOR_NUM_ASIC_P0V75_NUWA1_VMIN_VOLT_V,
+				  "ASIC_P0V75_NUWA1_VMIN_VOLT_V"),
+	ARKE_REMOTE_TEMP_AUX_NAME(SENSOR_NUM_ASIC_P0V75_NUWA1_IMAX_CURR_A,
+				  "ASIC_P0V75_NUWA1_IMAX_CURR_A"),
 	ARKE_REMOTE_TEMP_AUX_NAME(SENSOR_NUM_ASIC_NUWA1_LOCAL_TEMP_C,
 				  "ASIC_NUWA1_LOCAL_TEMP_C"),
 	ARKE_REMOTE_TEMP_AUX_NAME(SENSOR_NUM_ASIC_HAMSA_LOCAL_TEMP_C,
@@ -11787,6 +11846,11 @@ bool is_vr_access(uint8_t sensor_num)
 			get_plat_sensor_polling_enable_flag() && is_update_state_idle() &&
 			get_sensor_polling_delay_elapsed());
 	}
+}
+
+bool is_vr_limit_sensor_access(uint8_t sensor_num)
+{
+	return is_vr_access(sensor_num) && plat_vr_limit_sensor_supported(sensor_num);
 }
 
 bool is_adc_access(uint8_t sensor_num)

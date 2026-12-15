@@ -317,6 +317,13 @@ enum SENSOR_NUM_LIST {
 	// Virtual device sensors
 	SENSOR_NUM_ASIC_IMON_NUWA0_VDD_CURR_A,
 	SENSOR_NUM_ASIC_IMON_NUWA1_VDD_CURR_A,
+	// VR VOUT max/min and IOUT peak (RNS RAA228249 only)
+	SENSOR_NUM_ASIC_P0V75_NUWA0_VMAX_VOLT_V,
+	SENSOR_NUM_ASIC_P0V75_NUWA0_VMIN_VOLT_V,
+	SENSOR_NUM_ASIC_P0V75_NUWA0_IMAX_CURR_A,
+	SENSOR_NUM_ASIC_P0V75_NUWA1_VMAX_VOLT_V,
+	SENSOR_NUM_ASIC_P0V75_NUWA1_VMIN_VOLT_V,
+	SENSOR_NUM_ASIC_P0V75_NUWA1_IMAX_CURR_A,
 	SENSOR_NUM_NUMBERS,
 };
 
@@ -380,6 +387,7 @@ bool is_temp_access(uint8_t cfg_idx);
 bool is_arke_smbus_access(uint8_t sensor_num);
 bool is_vr_access(uint8_t sensor_num);
 bool is_adc_access(uint8_t sensor_num);
+bool is_vr_limit_sensor_access(uint8_t sensor_num);
 size_t char16_strlen(const char16_t *str);
 char16_t *char16_strcpy(char16_t *dest, const char16_t *src);
 char16_t *char16_strcat_char(char16_t *dest, char16_t ch);

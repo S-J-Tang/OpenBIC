@@ -229,6 +229,11 @@ typedef struct vr_mapping_status {
 	uint8_t *vr_status_name;
 } vr_mapping_status;
 
+/* RAA228249 VOUT max/min (1 mV/LSB) and IOUT max (0.1 A/LSB) */
+#define VR_VOUT_MAX_DMA_ADDR 0xE62A
+#define VR_VOUT_MIN_DMA_ADDR 0xE62B
+#define VR_IOUT_MAX_DMA_ADDR 0xE62C
+
 typedef struct _vr_pre_proc_arg {
 	void *mutex;
 	uint8_t vr_page;
@@ -341,6 +346,9 @@ bool vr_vout_default_settings_init(void);
 // pwrlevel
 bool post_ubc_read(sensor_cfg *cfg, void *args, int *reading);
 bool post_adc_sensor_read(sensor_cfg *cfg, void *args, int *reading);
+bool post_vr_limit_sensor_read(sensor_cfg *cfg, void *args, int *reading);
+bool plat_vr_limit_sensor_supported(uint8_t sensor_num);
+bool plat_get_vr_limit_value(uint8_t sensor_num, float *val);
 bool plat_get_alert_level_is_assert(void);
 
 // Bootstrape
