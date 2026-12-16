@@ -1629,6 +1629,61 @@ bool mp2971_set_uvp_threshold(sensor_cfg *cfg, uint8_t rail, uint16_t *write_uvp
 	return true;
 }
 
+// inverse of mp2971_set_uvp_threshold(): threshold(mV) = 50 * (code + 1) * a / b_den
+bool mp2971_get_uvp_threshold(sensor_cfg *cfg, uint8_t rail, uint16_t *uvp_threshold)
+{
+	CHECK_NULL_ARG_WITH_RETURN(cfg, false);
+	CHECK_NULL_ARG_WITH_RETURN(uvp_threshold, false);
+
+	if (rail != VR_MPS_PAGE_0 && rail != VR_MPS_PAGE_1) {
+		LOG_ERR("mp2971_get_uvp_threshold: invalid rail=%u (expect 0/1)", rail);
+		return false;
+	}
+
+	if (!mp2856_set_page(cfg->port, cfg->target_addr, VR_MPS_PAGE_2)) {
+		LOG_ERR("mp2971_get_uvp_threshold: set page2 failed (bus=%u addr=0x%02X)",
+			cfg->port, cfg->target_addr);
+		return false;
+	}
+
+	uint8_t coef_reg = (rail == VR_MPS_PAGE_0) ? MFR_VR_CONFIG_IMON_OFFSET_R1 :
+						     MFR_VR_CONFIG_IMON_OFFSET_R2;
+
+	uint8_t coef_data[2] = { 0 };
+	if (!mp2971_i2c_read(cfg->port, cfg->target_addr, coef_reg, coef_data, sizeof(coef_data))) {
+		LOG_ERR("mp2971_get_uvp_threshold: read coef reg failed (bus=%u addr=0x%02X reg=0x%02X)",
+			cfg->port, cfg->target_addr, coef_reg);
+		return false;
+	}
+
+	uint16_t raw_coef = (uint16_t)coef_data[0] | ((uint16_t)coef_data[1] << 8);
+
+	/* a: bit[9] => 0:a=1, 1:a=2 */
+	uint8_t a = (raw_coef & BIT(9)) ? 2U : 1U;
+
+	/* b: bit[14] => 0:b=1, 1:b=0.5 => denominator 2 */
+	uint8_t b_den = (raw_coef & BIT(14)) ? 2U : 1U;
+
+	if (!mp2856_set_page(cfg->port, cfg->target_addr, rail)) {
+		LOG_ERR("mp2971_get_uvp_threshold: set page%d failed (bus=%u addr=0x%02X)", rail,
+			cfg->port, cfg->target_addr);
+		return false;
+	}
+
+	uint8_t uvp_data[2] = { 0 };
+	if (!mp2971_i2c_read(cfg->port, cfg->target_addr, MP2971_MFR_UVP_SET, uvp_data,
+			     sizeof(uvp_data))) {
+		LOG_ERR("mp2971_get_uvp_threshold: read MFR_UVP_SET failed (bus=%u addr=0x%02X rail=%u)",
+			cfg->port, cfg->target_addr, rail);
+		return false;
+	}
+
+	uint8_t code = uvp_data[0] & 0x07; /* bits[2:0] */
+	*uvp_threshold = (uint16_t)((50U * (code + 1U) * a) / b_den);
+
+	return true;
+}
+
 bool mp2971_set_thres_div_en(sensor_cfg *cfg, uint8_t rail, const uint16_t *enable)
 {
 	CHECK_NULL_ARG_WITH_RETURN(cfg, false);
@@ -1655,6 +1710,37 @@ bool mp2971_set_thres_div_en(sensor_cfg *cfg, uint8_t rail, const uint16_t *enab
 			      sizeof(coef_data))) {
 		LOG_ERR("mp2971_set_thres_div_en: write coef reg failed (bus=%u addr=0x%02X reg=0x%02X)",
 			cfg->port, cfg->target_addr, coef_reg);
+		return false;
+	}
+
+	return true;
+}
+
+bool mp2971_get_thres_div_en(sensor_cfg *cfg, uint8_t rail, uint16_t *enable)
+{
+	CHECK_NULL_ARG_WITH_RETURN(cfg, false);
+	CHECK_NULL_ARG_WITH_RETURN(enable, false);
+
+	if (!mp2856_set_page(cfg->port, cfg->target_addr, VR_MPS_PAGE_2)) {
+		LOG_ERR("mp2971_get_thres_div_en: set page2 failed (bus=%u addr=0x%02X)", cfg->port,
+			cfg->target_addr);
+		return false;
+	}
+	uint8_t coef_reg = (rail == VR_MPS_PAGE_0) ? MFR_VR_CONFIG_IMON_OFFSET_R1 :
+						     MFR_VR_CONFIG_IMON_OFFSET_R2;
+	uint8_t coef_data[2] = { 0 };
+
+	if (!mp2971_i2c_read(cfg->port, cfg->target_addr, coef_reg, coef_data, sizeof(coef_data))) {
+		LOG_ERR("mp2971_get_thres_div_en: read coef reg failed (bus=%u addr=0x%02X reg=0x%02X)",
+			cfg->port, cfg->target_addr, coef_reg);
+		return false;
+	}
+	// bit 14 of the coef reg, same bit mp2971_set_thres_div_en writes
+	*enable = (coef_data[1] & BIT(6)) ? 1 : 0;
+
+	if (!mp2856_set_page(cfg->port, cfg->target_addr, rail)) {
+		LOG_ERR("mp2971_get_thres_div_en: set page%d failed (bus=%u addr=0x%02X)", rail,
+			cfg->port, cfg->target_addr);
 		return false;
 	}
 
