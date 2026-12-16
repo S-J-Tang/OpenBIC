@@ -29,9 +29,6 @@
 
 LOG_MODULE_REGISTER(plat_vr_test_mode);
 
-struct k_thread vr_test_mode_thread;
-K_KERNEL_STACK_MEMBER(vr_test_mode_thread_stack, 512);
-k_tid_t vr_test_mode_tid;
 bool vr_test_mode_flag = false;
 
 bool get_vr_test_mode_flag(void)
@@ -40,96 +37,58 @@ bool get_vr_test_mode_flag(void)
 }
 // clang-format off
 const vr_test_mode_setting_t vr_test_mode_table[] = {
-	// vr_rail, fast ocp: x/10(A), slow ocp: x/10(A), uvp: 1(mV), ovp: 1(mV), v max: 1(mV), vset min(mV), vset max(mV), vout_default(mV)
-	{ VR_RAIL_E_ASIC_P0V75_NUWA0_VDD, 15390, 15390, 200, 1073, 975, 525, 975, 0 },
-	{ VR_RAIL_E_ASIC_P0V75_NUWA1_VDD, 15390, 15390, 200, 1073, 975, 525, 975, 0 },
-	{ VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD, 228, 228, 200, 1287, 1170, 630, 1170, 0 },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_E_TRVDD, 119, 119, 200, 1130, 1130, 525, 1130, 0 },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_M_VDD, 1463, 1463, 200, 1130, 1130, 525, 1130, 0 },
-	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM1357, 1900, 1900, 200, 1073, 975, 525, 975, 0 },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_E_VDD, 1900, 1900, 200, 1073, 975, 525, 975, 0 },
-	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM1357, 1463, 1463, 200, 800, 800, 350, 800, 0 },
-	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM1357, 3420, 3420, 200, 1573, 1430, 770, 1430, 0 },
-	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM1357, 304, 304, 200, 2470, 2340, 1260, 2340, 0 },
-	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM1357, 1900, 1900, 200, 1430, 1300, 700, 1300, 0 },
-	{ VR_RAIL_E_ASIC_P0V85_HAMSA_VDD, 1140, 1140, 200, 1216, 1105, 595, 1105, 0 },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_N_VDD, 1463, 1463, 200, 1130, 1130, 525, 1130, 0 },
-	{ VR_RAIL_E_ASIC_P0V8_HAMSA_AVDD_PCIE, 570, 570, 200, 1187, 1130, 581, 1130, 0 },
-	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM0246, 1900, 1900, 200, 1430, 1300, 700, 1300, 0 },
-	{ VR_RAIL_E_ASIC_P1V2_HAMSA_VDDHRXTX_PCIE, 119, 119, 200, 1716, 1560, 840, 1560, 0 },
-	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM0246, 3420, 3420, 200, 1573, 1430, 770, 1430, 0 },
-	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM0246, 304, 304, 200, 2470, 2340, 1260, 2340, 0 },
-	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM0246, 1463, 1463, 200, 800, 800, 350, 800, 0 },
-	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM0246, 1900, 1900, 200, 1073, 975, 525, 975, 0 },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_W_VDD, 1900, 1900, 200, 1073, 975, 525, 975, 0 },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_S_VDD, 713, 713, 200, 1130, 1130, 525, 1130, 0 },
-	{ VR_RAIL_E_ASIC_P0V9_OWL_W_TRVDD, 228, 228, 200, 1287, 1170, 630, 1170, 0 },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_W_TRVDD, 119, 119, 200, 1130, 1130, 525, 1130, 0 },
+	// vr_rail, fast ocp(0.1 A), slow ocp(0.1 A), uvp(mV), ovp(mV), v max(mV), vset min(mV), vset max(mV)
+	{ VR_RAIL_E_ASIC_P0V75_NUWA0_VDD, 15390, 15390, 200, 1073, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P0V75_NUWA1_VDD, 15390, 15390, 200, 1073, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD, 228, 228, 200, 1287, 1170, 630, 1170 },
+	{ VR_RAIL_E_ASIC_P0V75_OWL_E_TRVDD, 119, 119, 200, 1130, 1130, 525, 1130 },
+	{ VR_RAIL_E_ASIC_P0V75_MAX_M_VDD, 1463, 1463, 200, 1130, 1130, 525, 1130 },
+	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM1357, 1900, 1900, 200, 1073, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P0V75_OWL_E_VDD, 1900, 1900, 200, 1073, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM1357, 1463, 1463, 200, 800, 800, 350, 800 },
+	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM1357, 3420, 3420, 200, 1573, 1430, 770, 1430 },
+	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM1357, 304, 304, 200, 2470, 2340, 1260, 2340 },
+	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM1357, 1900, 1900, 200, 1430, 1300, 700, 1300 },
+	{ VR_RAIL_E_ASIC_P0V85_HAMSA_VDD, 1140, 1140, 200, 1216, 1105, 595, 1105 },
+	{ VR_RAIL_E_ASIC_P0V75_MAX_N_VDD, 1463, 1463, 200, 1130, 1130, 525, 1130 },
+	{ VR_RAIL_E_ASIC_P0V8_HAMSA_AVDD_PCIE, 570, 570, 200, 1187, 1130, 581, 1130 },
+	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM0246, 1900, 1900, 200, 1430, 1300, 700, 1300 },
+	{ VR_RAIL_E_ASIC_P1V2_HAMSA_VDDHRXTX_PCIE, 119, 119, 200, 1716, 1560, 840, 1560 },
+	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM0246, 3420, 3420, 200, 1573, 1430, 770, 1430 },
+	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM0246, 304, 304, 200, 2470, 2340, 1260, 2340 },
+	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM0246, 1463, 1463, 200, 800, 800, 350, 800 },
+	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM0246, 1900, 1900, 200, 1073, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P0V75_OWL_W_VDD, 1900, 1900, 200, 1073, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P0V75_MAX_S_VDD, 713, 713, 200, 1130, 1130, 525, 1130 },
+	{ VR_RAIL_E_ASIC_P0V9_OWL_W_TRVDD, 228, 228, 200, 1287, 1170, 630, 1170 },
+	{ VR_RAIL_E_ASIC_P0V75_OWL_W_TRVDD, 119, 119, 200, 1130, 1130, 525, 1130 },
 };
 const mps_vr_test_mode_setting_t vr_mps_test_mode_table[] = {
-	/*
-	uint8_t vr_rail;
-	uint16_t total_ocp;
-	uint16_t mp2971_uvp_threshold_gain;
-	uint16_t uvp_threshold;
-	uint16_t vset_min;
-	uint16_t vset_max;
-	uint16_t ovp2_threshold;
-	uint16_t ovp1_threshold;
-	uint16_t ovp2;
-	uint16_t ovp1;
-	uint16_t vout_default;
-	uint16_t vout_max;
-	uint16_t uvp;
-	*/
-	{ VR_RAIL_E_ASIC_P0V75_NUWA0_VDD, 1424, NO_USE, 500, 595, 930, NO_USE, NO_USE, NO_ACTION,
-	  940, NO_USE, 930, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_NUWA1_VDD, 1424, NO_USE, 500, 595, 930, NO_USE, NO_USE, NO_ACTION,
-	  940, NO_USE, 930, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD, 17, 0, 400, 630, 1120, NO_USE, NO_USE, NO_ACTION, 1170,
-	  NO_USE, 1120, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_E_TRVDD, 11, 0, 400, 525, 975, NO_USE, NO_USE, NO_ACTION, 1175,
-	  NO_USE, 975, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_M_VDD, 120, 0, 400, 525, 975, NO_USE, NO_USE, NO_ACTION, 1175,
-	  NO_USE, 975, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM1357, 138, 0, 400, 525, 930, NO_USE, NO_USE, NO_ACTION,
-	  980, NO_USE, 930, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_E_VDD, 159, 0, 400, 525, 930, NO_USE, NO_USE, NO_ACTION, 980,
-	  NO_USE, 930, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM1357, 53, 0, 400, 280, 520, NO_USE, NO_USE, NO_ACTION, 820,
-	  NO_USE, 520, NO_USE },
-	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM1357, 318, 0, 400, 525, 975, NO_USE, NO_USE, NO_ACTION, 1025,
-	  NO_USE, 975, NO_USE },
-	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM1357, 14, 0, 400, 1260, 1970, NO_USE, NO_USE, NO_ACTION, 2020,
-	  NO_USE, 1970, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM1357, 318, 0, 400, 770, 1310, NO_USE, NO_USE, NO_ACTION, 1360,
-	  NO_USE, 1310, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V85_HAMSA_VDD, 100, 0, 400, 595, 1055, NO_USE, NO_USE, NO_ACTION, 1105,
-	  NO_USE, 1055, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_N_VDD, 67, 0, 400, 525, 975, NO_USE, NO_USE, NO_ACTION, 1175,
-	  NO_USE, 975, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V8_HAMSA_AVDD_PCIE, 50, 0, 400, 560, 1040, NO_USE, NO_USE, NO_ACTION,
-	  1140, NO_USE, 1040, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM0246, 318, 0, 400, 770, 1310, NO_USE, NO_USE, NO_ACTION, 1360,
-	  NO_USE, 1310, NO_USE },
-	{ VR_RAIL_E_ASIC_P1V2_HAMSA_VDDHRXTX_PCIE, 10, 0, 400, 840, 1310, NO_USE, NO_USE, NO_ACTION,
-	  1360, NO_USE, 1310, NO_USE },
-	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM0246, 318, 0, 400, 525, 975, NO_USE, NO_USE, NO_ACTION, 1025,
-	  NO_USE, 975, NO_USE },
-	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM0246, 14, 0, 400, 1260, 1970, NO_USE, NO_USE, NO_ACTION, 2020,
-	  NO_USE, 1970, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM0246, 53, 0, 400, 280, 520, NO_USE, NO_USE, NO_ACTION, 820,
-	  NO_USE, 520, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM0246, 138, 0, 400, 525, 930, NO_USE, NO_USE, NO_ACTION,
-	  980, NO_USE, 930, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_W_VDD, 159, 0, 400, 525, 930, NO_USE, NO_USE, NO_ACTION, 980,
-	  NO_USE, 930, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_S_VDD, 66, 0, 400, 525, 975, NO_USE, NO_USE, NO_ACTION, 1175,
-	  NO_USE, 975, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V9_OWL_W_TRVDD, 17, 0, 400, 630, 1120, NO_USE, NO_USE, NO_ACTION, 1170,
-	  NO_USE, 1120, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_W_TRVDD, 11, 0, 400, 525, 975, NO_USE, NO_USE, NO_ACTION, 1175,
-	  NO_USE, 975, NO_USE },
+	// vr_rail, total ocp(A), uvp threshold(mV), ovp1(mV), v max(mV), vset min(mV), vset max(mV)
+	{ VR_RAIL_E_ASIC_P0V75_NUWA0_VDD, 1424, 500, 940, 930, 595, 930 },
+	{ VR_RAIL_E_ASIC_P0V75_NUWA1_VDD, 1424, 500, 940, 930, 595, 930 },
+	{ VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD, 17, 400, 1170, 1120, 630, 1120 },
+	{ VR_RAIL_E_ASIC_P0V75_OWL_E_TRVDD, 11, 400, 1175, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P0V75_MAX_M_VDD, 120, 400, 1175, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM1357, 138, 400, 980, 930, 525, 930 },
+	{ VR_RAIL_E_ASIC_P0V75_OWL_E_VDD, 159, 400, 980, 930, 525, 930 },
+	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM1357, 53, 400, 820, 520, 280, 520 },
+	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM1357, 318, 400, 1025, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM1357, 14, 400, 2020, 1970, 1260, 1970 },
+	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM1357, 318, 400, 1360, 1310, 770, 1310 },
+	{ VR_RAIL_E_ASIC_P0V85_HAMSA_VDD, 100, 400, 1105, 1055, 595, 1055 },
+	{ VR_RAIL_E_ASIC_P0V75_MAX_N_VDD, 67, 400, 1175, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P0V8_HAMSA_AVDD_PCIE, 50, 400, 1140, 1040, 560, 1040 },
+	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM0246, 318, 400, 1360, 1310, 770, 1310 },
+	{ VR_RAIL_E_ASIC_P1V2_HAMSA_VDDHRXTX_PCIE, 10, 400, 1360, 1310, 840, 1310 },
+	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM0246, 318, 400, 1025, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM0246, 14, 400, 2020, 1970, 1260, 1970 },
+	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM0246, 53, 400, 820, 520, 280, 520 },
+	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM0246, 138, 400, 980, 930, 525, 930 },
+	{ VR_RAIL_E_ASIC_P0V75_OWL_W_VDD, 159, 400, 980, 930, 525, 930 },
+	{ VR_RAIL_E_ASIC_P0V75_MAX_S_VDD, 66, 400, 1175, 975, 525, 975 },
+	{ VR_RAIL_E_ASIC_P0V9_OWL_W_TRVDD, 17, 400, 1170, 1120, 630, 1120 },
+	{ VR_RAIL_E_ASIC_P0V75_OWL_W_TRVDD, 11, 400, 1175, 975, 525, 975 },
 };
 // clang-format on
 const uint8_t vr_test_mode_table_size = ARRAY_SIZE(vr_test_mode_table);
@@ -673,8 +632,8 @@ static bool save_vr_normal_setting(uint8_t vr)
 	if (is_vr_normal_setting_saved())
 		return true;
 
-	bool ok = (vr == VR_MODULE_RNS) ? capture_rns_normal_setting() :
-					  capture_mps_normal_setting();
+	bool ok =
+		(vr == VR_MODULE_RNS) ? capture_rns_normal_setting() : capture_mps_normal_setting();
 	if (!ok)
 		return false;
 
@@ -741,21 +700,17 @@ bool vr_test_mode_enable(bool onoff)
 	return true;
 }
 
-void vr_test_mode_handler(void *arg1, void *arg2, void *arg3)
+// runs in the timer ISR: no thread and no system workqueue (busy with i2c target / pldm work);
+// LOG_INF only queues the message in deferred log mode
+static void vr_test_mode_log_timer_handler(struct k_timer *timer)
 {
-	ARG_UNUSED(arg1);
-	ARG_UNUSED(arg2);
-	ARG_UNUSED(arg3);
+	ARG_UNUSED(timer);
 
-	k_sleep(K_MSEC(5000)); // wait sensor thread ready
-
-	while (1) {
-		k_sleep(K_MINUTES(1));
-		if (vr_test_mode_flag)
-			LOG_INF("VR TEST MODE is running! vr test mode flag: %d",
-				vr_test_mode_flag);
-	}
+	if (vr_test_mode_flag)
+		LOG_INF("VR TEST MODE is running!");
 }
+
+K_TIMER_DEFINE(vr_test_mode_log_timer, vr_test_mode_log_timer_handler, NULL);
 
 void init_vr_test_mode_polling(void)
 {
@@ -778,9 +733,5 @@ void init_vr_test_mode_polling(void)
 		}
 	}
 
-	vr_test_mode_tid = k_thread_create(&vr_test_mode_thread, vr_test_mode_thread_stack,
-					   K_THREAD_STACK_SIZEOF(vr_test_mode_thread_stack),
-					   vr_test_mode_handler, NULL, NULL, NULL,
-					   CONFIG_MAIN_THREAD_PRIORITY, 0, K_NO_WAIT);
-	k_thread_name_set(&vr_test_mode_thread, "vr_test_mode_mode_thread");
+	k_timer_start(&vr_test_mode_log_timer, K_MINUTES(1), K_MINUTES(1));
 }

@@ -34,7 +34,6 @@
 #define VR_OVP_0_DMA_ADDR 0xEA3E
 #define VR_OVP_1_DMA_ADDR 0xEABE
 
-#define NO_USE 0xFF //VR_UVP_THRESHOLD_GAIN_NO_USE
 #define NO_ACTION 0 // ovp2 threshold no action
 #define LATCH_OFF 1 // ovp2 threshold latch off
 #define ENABLE 1 // divider enable
@@ -49,23 +48,16 @@ typedef struct {
 	uint16_t vout_max;
 	uint16_t vset_min;
 	uint16_t vset_max;
-	uint16_t vout_default;
 } vr_test_mode_setting_t;
 
 typedef struct {
 	uint8_t vr_rail;
-	uint16_t total_ocp;
-	uint16_t mp2971_uvp_threshold_gain;
-	uint16_t uvp_threshold;
-	uint16_t vset_min;
-	uint16_t vset_max;
-	uint16_t ovp2_threshold;
-	uint16_t ovp1_threshold;
-	uint16_t ovp2;
-	uint16_t ovp1;
-	uint16_t vout_default;
-	uint16_t vout_max;
-	uint16_t uvp;
+	uint16_t total_ocp; // A
+	uint16_t uvp_threshold; // mV
+	uint16_t ovp1; // mV
+	uint16_t vout_max; // mV
+	uint16_t vset_min; // mV
+	uint16_t vset_max; // mV
 } mps_vr_test_mode_setting_t;
 
 /* VR normal-mode values, captured from the VR before entering test mode */
