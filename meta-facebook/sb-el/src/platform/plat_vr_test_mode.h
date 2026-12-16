@@ -17,6 +17,10 @@
 #ifndef _PLAT_VR_TEST_MODE_H_
 #define _PLAT_VR_TEST_MODE_H_
 
+#include <stdbool.h>
+#include <stdint.h>
+#include "plat_hook.h"
+
 #define VR_FAST_OCP_REG 0x46
 #define VR_SLOW_OCP_REG 0xEA
 #define VR_UVP_REG 0x44
@@ -64,20 +68,58 @@ typedef struct {
 	uint16_t uvp;
 } mps_vr_test_mode_setting_t;
 
+/* VR normal-mode values, captured from the VR before entering test mode */
+#define VR_TEST_MODE_RAIL_NUM VR_RAIL_E_P3V3_OSFP_VOLT_V // not include P3V3
+#define VR_TEST_MODE_EEPROM_MAGIC 0x5654 // "VT"
+#define VR_TEST_MODE_EEPROM_VERSION 4 // v4: MPS saves mp2971 ovp2 action and divider
+#define VR_TEST_MODE_NOT_SAVED 0xFF // field not touched by test mode on this rail
+
+typedef struct __attribute__((packed)) {
+	uint16_t fast_ocp; // 0.1 A
+	uint16_t slow_ocp; // 0.1 A
+	uint16_t uvp; // mV
+	uint16_t ovp; // mV
+	uint16_t vout_max; // mV
+	uint16_t vset_min; // mV
+	uint16_t vset_max; // mV
+	uint16_t vout; // mV, without MMC voffset
+} rns_vr_normal_setting_t;
+
+typedef struct __attribute__((packed)) {
+	uint16_t total_ocp; // A
+	uint16_t uvp_threshold; // mV
+	uint16_t ovp1; // mV
+	uint16_t vout_max; // mV
+	uint16_t vset_min; // mV
+	uint16_t vset_max; // mV
+	uint16_t vout; // mV, without MMC voffset
+	uint8_t ovp2_action; // mp2971: NO_ACTION / LATCH_OFF; NUWA (always no action): NOT_SAVED
+	uint8_t div_en; // mp2971 only (not VPP): ENABLE / DISABLE, else VR_TEST_MODE_NOT_SAVED
+} mps_vr_normal_setting_t;
+
+typedef struct __attribute__((packed)) {
+	uint16_t magic;
+	uint8_t version;
+	uint8_t test_mode_flag;
+	uint8_t vr_module; // VR_MODULE_RNS / VR_MODULE_MPS
+	uint8_t reserved[3];
+	union {
+		rns_vr_normal_setting_t rns[VR_TEST_MODE_RAIL_NUM];
+		mps_vr_normal_setting_t mps[VR_TEST_MODE_RAIL_NUM];
+	};
+} vr_test_mode_eeprom_t;
+
 extern const vr_test_mode_setting_t vr_test_mode_table[];
-extern const vr_test_mode_setting_t vr_test_mode_table_default[];
 extern const uint8_t vr_test_mode_table_size;
-extern const uint8_t vr_test_mode_table_dafault_size;
 
 extern const mps_vr_test_mode_setting_t vr_mps_test_mode_table[];
-extern const mps_vr_test_mode_setting_t vr_mps_normal_mode_table[];
 extern const uint8_t vr_mps_test_mode_table_size;
-extern const uint8_t vr_mps_normal_mode_table_size;
 
 bool update_vr_reg(uint8_t rail, uint8_t reg, uint16_t val);
 bool get_vr_test_mode_reg_value(uint8_t rail, uint8_t reg, uint16_t *val);
 bool get_vr_test_mode_flag(void);
-void vr_test_mode_enable(bool onoff);
+bool vr_test_mode_enable(bool onoff);
+const vr_test_mode_eeprom_t *get_vr_test_mode_eeprom(void);
 void init_vr_test_mode_polling(void);
 bool dma_write_vr(uint8_t rail, uint16_t reg, uint8_t *data, uint8_t len);
 bool dma_read_vr(uint8_t rail, uint16_t reg, uint8_t *data, uint8_t len);

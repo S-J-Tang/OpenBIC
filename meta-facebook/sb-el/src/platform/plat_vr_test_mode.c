@@ -13,12 +13,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <stddef.h>
+#include <string.h>
+#include <sys/util.h>
 #include <logging/log.h>
+#include "eeprom.h"
 #include "plat_util.h"
 #include "plat_pldm_sensor.h"
 #include "plat_vr_test_mode.h"
 #include "plat_hook.h"
 #include "plat_class.h"
+#include "plat_fru.h"
+#include "plat_user_setting.h"
+#include "util_sys.h"
 
 LOG_MODULE_REGISTER(plat_vr_test_mode);
 
@@ -58,33 +65,6 @@ const vr_test_mode_setting_t vr_test_mode_table[] = {
 	{ VR_RAIL_E_ASIC_P0V75_MAX_S_VDD, 713, 713, 200, 1130, 1130, 525, 1130, 0 },
 	{ VR_RAIL_E_ASIC_P0V9_OWL_W_TRVDD, 228, 228, 200, 1287, 1170, 630, 1170, 0 },
 	{ VR_RAIL_E_ASIC_P0V75_OWL_W_TRVDD, 119, 119, 200, 1130, 1130, 525, 1130, 0 },
-};
-const vr_test_mode_setting_t vr_test_mode_table_default[] = {
-	// vr_rail, fast ocp: x/10(A), slow ocp: x/10(A), uvp: 1(mV), ovp: 1(mV), v max: 1(mV), vset min(mV), vset max(mV), vout_default(mV)
-	{ VR_RAIL_E_ASIC_P0V75_NUWA0_VDD, 14300, 14300, 577, 940, 940, 674, 940, 775 },
-	{ VR_RAIL_E_ASIC_P0V75_NUWA1_VDD, 14300, 14300, 577, 940, 940, 674, 940, 775 },
-	{ VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD, 250, 230, 500, 1000, 954, 846, 954, 900 },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_E_TRVDD, 140, 120, 350, 1000, 795, 728, 795, 750 },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_M_VDD, 500, 430, 350, 848, 848, 690, 848, 750 },
-	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM1357, 1200, 1130, 350, 795, 795, 705, 795, 750 },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_E_VDD, 1650, 1500, 350, 910, 810, 690, 810, 750 },
-	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM1357, 650, 620, 325, 800, 565, 460, 565, 512 },
-	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM1357, 2200, 2110, 715, 1210, 1210, 1034, 1210, 1115 },
-	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM1357, 250, 220, 1400, 1950, 1950, 1746, 1950, 1800 },
-	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM1357, 1440, 1310, 620, 1100, 1100, 940, 1100, 1020 },
-	{ VR_RAIL_E_ASIC_P0V85_HAMSA_VDD, 850, 810, 480, 961, 961, 740, 961, 880 },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_N_VDD, 500, 430, 350, 848, 848, 690, 848, 750 },
-	{ VR_RAIL_E_ASIC_P0V8_HAMSA_AVDD_PCIE, 450, 390, 400, 880, 880, 780, 880, 800 },
-	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM0246, 1440, 1310, 620, 1100, 1100, 940, 1100, 1020 },
-	{ VR_RAIL_E_ASIC_P1V2_HAMSA_VDDHRXTX_PCIE, 150, 100, 800, 1272, 1272, 1164, 1272, 1200 },
-	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM0246, 2200, 2110, 715, 1210, 1210, 1034, 1210, 1115 },
-	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM0246, 250, 220, 1400, 1950, 1950, 1746, 1950, 1800 },
-	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM0246, 650, 620, 325, 800, 565, 460, 565, 512 },
-	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM0246, 1200, 1130, 350, 795, 795, 705, 795, 750 },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_W_VDD, 1650, 1500, 345, 910, 810, 685, 810, 745 },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_S_VDD, 500, 430, 343, 848, 848, 684, 848, 743 },
-	{ VR_RAIL_E_ASIC_P0V9_OWL_W_TRVDD, 250, 230, 500, 1000, 954, 846, 954, 900 },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_W_TRVDD, 140, 120, 350, 1000, 795, 705, 795, 750 },
 };
 const mps_vr_test_mode_setting_t vr_mps_test_mode_table[] = {
 	/*
@@ -151,77 +131,10 @@ const mps_vr_test_mode_setting_t vr_mps_test_mode_table[] = {
 	{ VR_RAIL_E_ASIC_P0V75_OWL_W_TRVDD, 11, 0, 400, 525, 975, NO_USE, NO_USE, NO_ACTION, 1175,
 	  NO_USE, 975, NO_USE },
 };
-const mps_vr_test_mode_setting_t vr_mps_normal_mode_table[] = {
-	/*
-	uint8_t vr_rail;
-	uint16_t total_ocp;
-	uint16_t mp2971_uvp_threshold_gain;
-	uint16_t uvp_threshold;
-	uint16_t vset_min;
-	uint16_t vset_max;
-	uint16_t ovp2_threshold;
-	uint16_t ovp1_threshold;
-	uint16_t ovp2;
-	uint16_t ovp1;
-	uint16_t vout_default;
-	uint16_t vout_max;
-	uint16_t uvp;
-	*/
-	{ VR_RAIL_E_ASIC_P0V75_NUWA0_VDD, 1424, NO_USE, 200, 652, 848, NO_USE, NO_USE, NO_ACTION,
-	  940, 750, 848, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_NUWA1_VDD, 1424, NO_USE, 200, 782, 918, NO_USE, NO_USE, NO_ACTION,
-	  940, 750, 918, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD, 23, 0, 200, 846, 960, NO_USE, NO_USE, 1300, 1010, 900,
-	  960, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_E_TRVDD, 12, 0, 175, 705, 810, NO_USE, NO_USE, 865, 910, 750,
-	  810, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_M_VDD, 44, 0, 200, 690, 810, NO_USE, NO_USE, 980, 1210, 750, 810,
-	  NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM1357, 112, 0, 175, 705, 810, NO_USE, NO_USE, 1000, 1210,
-	  750, 810, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_E_VDD, 152, 0, 175, 690, 810, NO_USE, NO_USE, 990, 1210, 750,
-	  810, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM1357, 62, 0, 75, 380, 440, NO_USE, NO_USE, 550, 840, 400,
-	  440, NO_USE },
-	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM1357, 212, 0, 200, 987, 1120, NO_USE, NO_USE, 1290, 1520,
-	  1050, 1120, NO_USE },
-	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM1357, 22, 0, 400, 1746, 1910, NO_USE, NO_USE, 1940, 2310, 1800,
-	  1910, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM1357, 132, 0, 200, 940, 1200, NO_USE, NO_USE, 1410, 1600,
-	  1000, 1200, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V85_HAMSA_VDD, 82, 0, 200, 739, 1050, NO_USE, NO_USE, 1280, 1450, 850,
-	  1050, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_N_VDD, 44, 0, 175, 690, 810, NO_USE, NO_USE, 990, 1210, 760, 810,
-	  NO_USE },
-	{ VR_RAIL_E_ASIC_P0V8_HAMSA_AVDD_PCIE, 39, 0, 175, 752, 850, NO_USE, NO_USE, 950, 950, 830,
-	  850, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V9_VDDQ_HBM0246, 132, 0, 200, 940, 1200, NO_USE, NO_USE, 1150, 1600,
-	  1000, 1200, NO_USE },
-	{ VR_RAIL_E_ASIC_P1V2_HAMSA_VDDHRXTX_PCIE, 10, 0, 200, 1128, 1400, NO_USE, NO_USE, 1340,
-	  1800, 1200, 1400, NO_USE },
-	{ VR_RAIL_E_ASIC_P1V05_VDDC_HBM0246, 212, 0, 200, 987, 1120, NO_USE, NO_USE, 1290, 1520,
-	  1050, 1120, NO_USE },
-	{ VR_RAIL_E_ASIC_P1V8_VPP_HBM0246, 22, 0, 400, 1746, 1910, NO_USE, NO_USE, 1940, 2310, 1800,
-	  1910, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V4_VDDQL_HBM0246, 62, 0, 75, 380, 440, NO_USE, NO_USE, 550, 840, 400,
-	  440, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_VDDPHY_HBM0246, 112, 0, 175, 705, 810, NO_USE, NO_USE, 1000, 1210,
-	  750, 810, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_W_VDD, 152, 0, 175, 690, 810, NO_USE, NO_USE, 910, 1210, 750,
-	  810, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_MAX_S_VDD, 43, 0, 200, 690, 810, NO_USE, NO_USE, 910, 1210, 760, 810,
-	  NO_USE },
-	{ VR_RAIL_E_ASIC_P0V9_OWL_W_TRVDD, 23, 0, 200, 846, 960, NO_USE, NO_USE, 1040, 1010, 900,
-	  960, NO_USE },
-	{ VR_RAIL_E_ASIC_P0V75_OWL_W_TRVDD, 12, 0, 175, 705, 810, NO_USE, NO_USE, 970, 910, 750,
-	  810, NO_USE },
-};
 // clang-format on
 const uint8_t vr_test_mode_table_size = ARRAY_SIZE(vr_test_mode_table);
-const uint8_t vr_test_mode_table_dafault_size = ARRAY_SIZE(vr_test_mode_table_default);
 
 const uint8_t vr_mps_test_mode_table_size = ARRAY_SIZE(vr_mps_test_mode_table);
-const uint8_t vr_mps_normal_mode_table_size = ARRAY_SIZE(vr_mps_normal_mode_table);
 
 bool update_vr_reg(uint8_t rail, uint8_t reg, uint16_t val)
 {
@@ -418,184 +331,414 @@ bool set_vr_fixed_uvp_ovp_enable(uint8_t rail, uint8_t enable)
 	return true;
 }
 
-static bool set_vr_test_mode_reg(bool is_default)
+#define VR_TEST_MODE_EEPROM_WRITE_DELAY_MS 5 // BR24G512 max write time is 3.5 ms
+
+BUILD_ASSERT((VR_TEST_MODE_NORMAL_SETTINGS_OFFSET % EEPROM_WRITE_SIZE) == 0,
+	     "VR test mode EEPROM area must be page aligned");
+
+static vr_test_mode_eeprom_t vr_test_mode_eeprom;
+static bool vr_test_mode_eeprom_valid = false;
+
+static bool vr_test_mode_eeprom_access(bool is_write, uint16_t len)
 {
-	bool ret = true;
-	const vr_test_mode_setting_t *table =
-		is_default ? vr_test_mode_table_default : vr_test_mode_table;
-	uint8_t table_size = is_default ? ARRAY_SIZE(vr_test_mode_table_default) :
-					  ARRAY_SIZE(vr_test_mode_table);
+	uint8_t *buf = (uint8_t *)&vr_test_mode_eeprom;
 
-	for (uint8_t i = 0; i < table_size; i++) {
-		const vr_test_mode_setting_t *cfg = &table[i];
-		const struct {
-			uint8_t offset;
-			uint16_t val;
-			const char *name;
-		} regs[] = {
-			{ VR_FAST_OCP_REG, cfg->fast_ocp, "FAST OCP" },
-			{ VR_SLOW_OCP_REG, cfg->slow_ocp, "SLOW OCP" },
-			{ VR_UVP_REG, cfg->uvp, "UVP" },
-			{ VR_OVP_REG, cfg->ovp, "OVP" },
-			{ VR_VOUT_MAX_REG, cfg->vout_max, "VOUT MAX" },
-		};
+	for (uint16_t off = 0; off < len; off += EEPROM_WRITE_SIZE) {
+		uint16_t chunk = MIN(EEPROM_WRITE_SIZE, len - off);
+		uint32_t addr = VR_TEST_MODE_NORMAL_SETTINGS_OFFSET + off;
 
-		if (is_default) {
-			uint16_t vout_default = cfg->vout_default;
-			if (!plat_set_vout_command(cfg->vr_rail, &vout_default, false)) {
-				LOG_ERR("VR rail %x set vout to default: %d failed", cfg->vr_rail,
-					cfg->vout_default);
-				ret = false;
+		if (is_write) {
+			if (!plat_eeprom_write(addr, buf + off, chunk)) {
+				LOG_ERR("write vr test mode eeprom 0x%x fail", addr);
+				return false;
 			}
-		}
-
-		for (size_t j = 0; j < ARRAY_SIZE(regs); j++) {
-			uint16_t raw = 0;
-			if (!encode_vr_test_mode_reg(cfg->vr_rail, regs[j].offset, regs[j].val,
-						     &raw) ||
-			    !update_vr_reg(cfg->vr_rail, regs[j].offset, raw)) {
-				ret = false;
-				LOG_ERR("VR rail %x set %s to %d failed", cfg->vr_rail,
-					regs[j].name, regs[j].val);
-			}
-		}
-
-		vout_range_user_settings.change_vout_min[i] = cfg->vset_min;
-		vout_range_user_settings.change_vout_max[i] = cfg->vset_max;
-	}
-	return ret;
-}
-
-static bool set_mps_vr_test_mode_reg(bool is_default)
-{
-	bool ret = true;
-	const mps_vr_test_mode_setting_t *table =
-		is_default ? vr_mps_normal_mode_table : vr_mps_test_mode_table;
-	uint8_t table_size = is_default ? ARRAY_SIZE(vr_mps_normal_mode_table) :
-					  ARRAY_SIZE(vr_mps_test_mode_table);
-
-	for (uint8_t i = 0; i < table_size; i++) {
-		const mps_vr_test_mode_setting_t *cfg = &table[i];
-		const struct {
-			uint8_t function;
-			uint16_t val;
-			const char *name;
-		} regs[] = {
-			{ TOTAL_OCP, cfg->total_ocp, "TOTAL OCP" },
-			{ UVP_THRESHOLD, cfg->uvp_threshold, "UVP_THRESHOLD" },
-			{ VOUT_MAX, cfg->vout_max, "VOUT MAX" },
-			{ OVP_1, cfg->ovp1, "OVP1" },
-		};
-
-		if (is_default) {
-			uint16_t vout_default = cfg->vout_default;
-			if (!plat_set_vout_command(cfg->vr_rail, &vout_default, false)) {
-				LOG_ERR("VR rail %x set vout to default: %d failed", cfg->vr_rail,
-					cfg->vout_default);
-				ret = false;
-			}
-		}
-
-		uint16_t set_val = 0;
-		for (size_t j = 0; j < ARRAY_SIZE(regs); j++) {
-			set_val = regs[j].val;
-			if (i < VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD) {
-				if (!fab2_mps_ic_second_source[cfg->vr_rail]) {
-					if (set_vr_mp29816a_reg(cfg->vr_rail, &set_val,
-								regs[j].function)) {
-						LOG_ERR("MPS29816a VR rail %x set %s to %d failed",
-							cfg->vr_rail, regs[j].name, regs[j].val);
-					}
-				} else {
-					if (set_vr_mp29526_reg(cfg->vr_rail, &set_val,
-							       regs[j].function)) {
-						LOG_ERR("MPS29526 VR rail %x set %s to %d failed",
-							cfg->vr_rail, regs[j].name, regs[j].val);
-					}
-				}
-			} else {
-				if (set_vr_mp2971_reg(cfg->vr_rail, &set_val, regs[j].function)) {
-					LOG_ERR("MPS2971 VR rail %d set %s to %d failed",
-						cfg->vr_rail, regs[j].name, regs[j].val);
-				}
-			}
-		}
-
-		vout_range_user_settings.change_vout_min[i] = cfg->vset_min;
-		vout_range_user_settings.change_vout_max[i] = cfg->vset_max;
-	}
-	return ret;
-}
-
-static bool check_vr_slow_ocp_match_test_mode(void)
-{
-	for (uint8_t i = 0; i < VR_RAIL_E_P3V3_OSFP_VOLT_V; i++) {
-		uint16_t val = 0;
-		if (!get_vr_test_mode_reg_value(i, VR_SLOW_OCP_REG, &val))
+			k_msleep(VR_TEST_MODE_EEPROM_WRITE_DELAY_MS);
+		} else if (!plat_eeprom_read(addr, buf + off, chunk)) {
+			LOG_ERR("read vr test mode eeprom 0x%x fail", addr);
 			return false;
-
-		if (vr_test_mode_table[i].slow_ocp != val)
-			return false;
+		}
 	}
 
 	return true;
 }
 
-void vr_test_mode_enable(bool onoff)
+static void vr_test_mode_eeprom_load(void)
+{
+	vr_test_mode_eeprom_valid = false;
+	if (!vr_test_mode_eeprom_access(false, sizeof(vr_test_mode_eeprom)))
+		return;
+
+	if (vr_test_mode_eeprom.magic != VR_TEST_MODE_EEPROM_MAGIC ||
+	    vr_test_mode_eeprom.version != VR_TEST_MODE_EEPROM_VERSION ||
+	    vr_test_mode_eeprom.vr_module != get_vr_module()) {
+		LOG_INF("no vr normal setting saved in eeprom");
+		return;
+	}
+
+	vr_test_mode_eeprom_valid = true;
+}
+
+static bool vr_test_mode_eeprom_set_flag(uint8_t flag)
+{
+	vr_test_mode_eeprom.test_mode_flag = flag;
+	// the flag lives in the header, only rewrite the header
+	return vr_test_mode_eeprom_access(true, offsetof(vr_test_mode_eeprom_t, rns));
+}
+
+static bool is_vr_normal_setting_saved(void)
+{
+	return vr_test_mode_eeprom_valid && vr_test_mode_eeprom.test_mode_flag;
+}
+
+const vr_test_mode_eeprom_t *get_vr_test_mode_eeprom(void)
+{
+	return vr_test_mode_eeprom_valid ? &vr_test_mode_eeprom : NULL;
+}
+
+static bool set_vr_protect_reg(uint8_t rail, uint16_t fast_ocp, uint16_t slow_ocp, uint16_t uvp,
+			       uint16_t ovp, uint16_t vout_max)
+{
+	bool ret = true;
+	const struct {
+		uint8_t offset;
+		uint16_t val;
+		const char *name;
+	} regs[] = {
+		{ VR_FAST_OCP_REG, fast_ocp, "FAST OCP" },
+		{ VR_SLOW_OCP_REG, slow_ocp, "SLOW OCP" },
+		{ VR_UVP_REG, uvp, "UVP" },
+		{ VR_OVP_REG, ovp, "OVP" },
+		{ VR_VOUT_MAX_REG, vout_max, "VOUT MAX" },
+	};
+
+	for (size_t j = 0; j < ARRAY_SIZE(regs); j++) {
+		uint16_t raw = 0;
+		if (!encode_vr_test_mode_reg(rail, regs[j].offset, regs[j].val, &raw) ||
+		    !update_vr_reg(rail, regs[j].offset, raw)) {
+			ret = false;
+			LOG_ERR("VR rail %x set %s to %d failed", rail, regs[j].name, regs[j].val);
+		}
+	}
+
+	return ret;
+}
+
+static uint16_t vout_without_voffset(uint8_t rail, uint16_t vout)
+{
+	// plat_set_vout_command() adds the MMC voffset back when restoring
+	int32_t base = (int32_t)vout - vr_voffset_mmc_command_get.voffset_mmc[rail];
+	return (uint16_t)CLAMP(base, 0, UINT16_MAX);
+}
+
+// read the current (normal mode) RNS VR settings into vr_test_mode_eeprom
+static bool capture_rns_normal_setting(void)
+{
+	for (uint8_t i = 0; i < VR_TEST_MODE_RAIL_NUM; i++) {
+		rns_vr_normal_setting_t *n = &vr_test_mode_eeprom.rns[i];
+		uint16_t vout = 0;
+
+		if (!get_vr_test_mode_reg_value(i, VR_FAST_OCP_REG, &n->fast_ocp) ||
+		    !get_vr_test_mode_reg_value(i, VR_SLOW_OCP_REG, &n->slow_ocp) ||
+		    !get_vr_test_mode_reg_value(i, VR_UVP_REG, &n->uvp) ||
+		    !get_vr_test_mode_reg_value(i, VR_OVP_REG, &n->ovp) ||
+		    !get_vr_test_mode_reg_value(i, VR_VOUT_MAX_REG, &n->vout_max) ||
+		    !plat_get_vout_command(i, &vout)) {
+			LOG_ERR("VR rail %x read normal setting fail", i);
+			return false;
+		}
+
+		n->vout = vout_without_voffset(i, vout);
+		n->vset_min = vout_range_user_settings.change_vout_min[i];
+		n->vset_max = vout_range_user_settings.change_vout_max[i];
+	}
+
+	return true;
+}
+
+static bool restore_rns_normal_setting(void)
+{
+	bool ret = true;
+
+	for (uint8_t i = 0; i < VR_TEST_MODE_RAIL_NUM; i++) {
+		const rns_vr_normal_setting_t *n = &vr_test_mode_eeprom.rns[i];
+		uint16_t vout = n->vout;
+
+		if (!plat_set_vout_command(i, &vout, false)) {
+			LOG_ERR("VR rail %x restore vout %d failed", i, n->vout);
+			ret = false;
+		}
+
+		if (!set_vr_protect_reg(i, n->fast_ocp, n->slow_ocp, n->uvp, n->ovp, n->vout_max))
+			ret = false;
+
+		vout_range_user_settings.change_vout_min[i] = n->vset_min;
+		vout_range_user_settings.change_vout_max[i] = n->vset_max;
+	}
+
+	return ret;
+}
+
+static bool apply_rns_test_mode_table(void)
+{
+	bool ret = true;
+
+	for (uint8_t i = 0; i < vr_test_mode_table_size; i++) {
+		const vr_test_mode_setting_t *cfg = &vr_test_mode_table[i];
+
+		if (!set_vr_protect_reg(cfg->vr_rail, cfg->fast_ocp, cfg->slow_ocp, cfg->uvp,
+					cfg->ovp, cfg->vout_max))
+			ret = false;
+
+		vout_range_user_settings.change_vout_min[i] = cfg->vset_min;
+		vout_range_user_settings.change_vout_max[i] = cfg->vset_max;
+	}
+
+	return ret;
+}
+
+// MPS: NUWA rails are mp29816a (or mp29526 second source), the others are mp2971
+static bool mps_get_reg(uint8_t rail, uint16_t *val, uint8_t function)
+{
+	if (rail <= VR_RAIL_E_ASIC_P0V75_NUWA1_VDD) {
+		if (!fab2_mps_ic_second_source[rail])
+			return get_vr_mp29816a_reg(rail, val, function) == 0;
+		return get_vr_mp29526_reg(rail, val, function) == 0;
+	}
+	return get_vr_mp2971_reg(rail, val, function) == 0;
+}
+
+static bool mps_set_reg(uint8_t rail, uint16_t val, uint8_t function)
+{
+	if (rail <= VR_RAIL_E_ASIC_P0V75_NUWA1_VDD) {
+		if (!fab2_mps_ic_second_source[rail])
+			return set_vr_mp29816a_reg(rail, &val, function) == 0;
+		return set_vr_mp29526_reg(rail, &val, function) == 0;
+	}
+	return set_vr_mp2971_reg(rail, &val, function) == 0;
+}
+
+static bool set_mps_protect_reg(uint8_t rail, uint16_t total_ocp, uint16_t uvp_threshold,
+				uint16_t vout_max, uint16_t ovp1)
+{
+	bool ret = true;
+	// mp2971 OVP1 is relative to VOUT_MAX, so set VOUT_MAX before OVP1
+	const struct {
+		uint8_t function;
+		uint16_t val;
+		const char *name;
+	} regs[] = {
+		{ TOTAL_OCP, total_ocp, "TOTAL OCP" },
+		{ UVP_THRESHOLD, uvp_threshold, "UVP_THRESHOLD" },
+		{ VOUT_MAX, vout_max, "VOUT MAX" },
+		{ OVP_1, ovp1, "OVP1" },
+	};
+
+	for (size_t j = 0; j < ARRAY_SIZE(regs); j++) {
+		if (!mps_set_reg(rail, regs[j].val, regs[j].function)) {
+			LOG_ERR("MPS VR rail %x set %s to %d failed", rail, regs[j].name,
+				regs[j].val);
+			ret = false;
+		}
+	}
+
+	return ret;
+}
+
+// mp2971 rails: ovp2 action / divider are saved before test mode and restored on exit.
+// NUWA (mp29816a/mp29526): ovp2 action is no action in both normal and test mode, nothing saved
+static bool is_mp2971_rail(uint8_t rail)
+{
+	return rail > VR_RAIL_E_ASIC_P0V75_NUWA1_VDD;
+}
+
+// mp2971 rails except the HBM VPP rails, which keep the VR FW divider setting
+static bool is_mps_divider_rail(uint8_t rail)
+{
+	return is_mp2971_rail(rail) && rail != VR_RAIL_E_ASIC_P1V8_VPP_HBM0246 &&
+	       rail != VR_RAIL_E_ASIC_P1V8_VPP_HBM1357;
+}
+
+// call before changing the mp2971 divider, it scales the UVP threshold
+static bool capture_mps_normal_setting(void)
+{
+	for (uint8_t i = 0; i < VR_TEST_MODE_RAIL_NUM; i++) {
+		mps_vr_normal_setting_t *n = &vr_test_mode_eeprom.mps[i];
+		uint16_t vout = 0;
+		uint16_t val = 0;
+
+		if (!mps_get_reg(i, &n->total_ocp, TOTAL_OCP) ||
+		    !mps_get_reg(i, &n->uvp_threshold, UVP_THRESHOLD) ||
+		    !mps_get_reg(i, &n->ovp1, OVP_1) || !mps_get_reg(i, &n->vout_max, VOUT_MAX) ||
+		    !plat_get_vout_command(i, &vout)) {
+			LOG_ERR("MPS VR rail %x read normal setting fail", i);
+			return false;
+		}
+
+		n->vout = vout_without_voffset(i, vout);
+		n->vset_min = vout_range_user_settings.change_vout_min[i];
+		n->vset_max = vout_range_user_settings.change_vout_max[i];
+
+		n->ovp2_action = VR_TEST_MODE_NOT_SAVED;
+		if (is_mp2971_rail(i)) {
+			if (!mps_get_reg(i, &val, OVP_2_ACTION) ||
+			    (val != NO_ACTION && val != LATCH_OFF)) {
+				LOG_ERR("MPS VR rail %x read ovp2 action fail (%d)", i, val);
+				return false;
+			}
+			n->ovp2_action = (uint8_t)val;
+		}
+
+		n->div_en = VR_TEST_MODE_NOT_SAVED;
+		if (is_mps_divider_rail(i)) {
+			if (!mps_get_reg(i, &val, DIV_EN)) {
+				LOG_ERR("MPS VR rail %x read divider fail", i);
+				return false;
+			}
+			n->div_en = (uint8_t)val;
+		}
+	}
+
+	return true;
+}
+
+static bool restore_mps_normal_setting(void)
+{
+	bool ret = true;
+
+	for (uint8_t i = 0; i < VR_TEST_MODE_RAIL_NUM; i++) {
+		const mps_vr_normal_setting_t *n = &vr_test_mode_eeprom.mps[i];
+		uint16_t vout = n->vout;
+
+		// the divider scales the UVP threshold, restore it before the threshold
+		if (n->div_en != VR_TEST_MODE_NOT_SAVED && !mps_set_reg(i, n->div_en, DIV_EN)) {
+			LOG_ERR("MPS VR rail %x restore divider %d failed", i, n->div_en);
+			ret = false;
+		}
+
+		if (!plat_set_vout_command(i, &vout, false)) {
+			LOG_ERR("MPS VR rail %x restore vout %d failed", i, n->vout);
+			ret = false;
+		}
+
+		if (!set_mps_protect_reg(i, n->total_ocp, n->uvp_threshold, n->vout_max, n->ovp1))
+			ret = false;
+
+		// restore the ovp2 action last, once vout and the thresholds are back to normal
+		uint16_t action = is_mp2971_rail(i) ? n->ovp2_action : NO_ACTION;
+		if (action != VR_TEST_MODE_NOT_SAVED && !mps_set_reg(i, action, OVP_2_ACTION)) {
+			LOG_ERR("MPS VR rail %x restore ovp2 action %d failed", i, action);
+			ret = false;
+		}
+
+		vout_range_user_settings.change_vout_min[i] = n->vset_min;
+		vout_range_user_settings.change_vout_max[i] = n->vset_max;
+	}
+
+	return ret;
+}
+
+static bool apply_mps_test_mode_table(void)
+{
+	bool ret = true;
+
+	for (uint8_t i = 0; i < vr_mps_test_mode_table_size; i++) {
+		const mps_vr_test_mode_setting_t *cfg = &vr_mps_test_mode_table[i];
+
+		if (!set_mps_protect_reg(cfg->vr_rail, cfg->total_ocp, cfg->uvp_threshold,
+					 cfg->vout_max, cfg->ovp1))
+			ret = false;
+
+		vout_range_user_settings.change_vout_min[i] = cfg->vset_min;
+		vout_range_user_settings.change_vout_max[i] = cfg->vset_max;
+	}
+
+	return ret;
+}
+
+// test mode: ovp2 no action (all rails) and mp2971 divider disable
+static void set_mps_test_ovp2_action_and_divider(void)
+{
+	for (uint8_t i = 0; i < VR_TEST_MODE_RAIL_NUM; i++) {
+		if (!mps_set_reg(i, NO_ACTION, OVP_2_ACTION))
+			LOG_ERR("set vr %d ovp2 action fail!", i);
+
+		if (is_mps_divider_rail(i) && !mps_set_reg(i, DISABLE, DIV_EN))
+			LOG_ERR("set vr %d divider disable fail!", i);
+	}
+}
+
+// save the normal setting once; a second start must not overwrite it with test values
+static bool save_vr_normal_setting(uint8_t vr)
+{
+	if (is_vr_normal_setting_saved())
+		return true;
+
+	bool ok = (vr == VR_MODULE_RNS) ? capture_rns_normal_setting() :
+					  capture_mps_normal_setting();
+	if (!ok)
+		return false;
+
+	vr_test_mode_eeprom.magic = VR_TEST_MODE_EEPROM_MAGIC;
+	vr_test_mode_eeprom.version = VR_TEST_MODE_EEPROM_VERSION;
+	vr_test_mode_eeprom.test_mode_flag = 1;
+	vr_test_mode_eeprom.vr_module = vr;
+	memset(vr_test_mode_eeprom.reserved, 0xFF, sizeof(vr_test_mode_eeprom.reserved));
+	if (!vr_test_mode_eeprom_access(true, sizeof(vr_test_mode_eeprom))) {
+		vr_test_mode_eeprom_valid = false;
+		return false;
+	}
+	vr_test_mode_eeprom_valid = true;
+
+	return true;
+}
+
+bool vr_test_mode_enable(bool onoff)
 {
 	LOG_WRN("vr_test_mode_enable: %d", onoff);
-	vr_test_mode_flag = onoff;
 	uint8_t vr = get_vr_module();
+	if (vr != VR_MODULE_RNS && vr != VR_MODULE_MPS) {
+		LOG_ERR("VR module %d is not supported!", vr);
+		return false;
+	}
+
+	if (onoff) {
+		if (!save_vr_normal_setting(vr))
+			return false;
+
+		vr_test_mode_flag = true;
+		if (vr == VR_MODULE_RNS) {
+			apply_rns_test_mode_table();
+		} else {
+			set_mps_test_ovp2_action_and_divider();
+			apply_mps_test_mode_table();
+		}
+	} else {
+		bool saved = is_vr_normal_setting_saved();
+		if (!saved)
+			LOG_ERR("no vr normal setting in eeprom, skip restore");
+
+		if (saved) {
+			if (vr == VR_MODULE_RNS)
+				restore_rns_normal_setting();
+			else
+				restore_mps_normal_setting();
+		}
+	}
+
 	if (vr == VR_MODULE_RNS) {
-		set_vr_test_mode_reg((onoff ? false : true));
-		// not include P3V3
-		for (uint8_t i = 0; i < VR_RAIL_E_P3V3_OSFP_VOLT_V; i++) {
+		for (uint8_t i = 0; i < VR_TEST_MODE_RAIL_NUM; i++) {
 			if (!set_vr_fixed_uvp_ovp_enable(i, (onoff ? 1 : 0)))
 				LOG_ERR("set vr %d fix uvp/ovp enable fail!", i);
 		}
-	} else if (vr == VR_MODULE_MPS) {
-		// mp29816C
-		// if set to test mode, set ovp2 action to no action
-		// mp2971
-		// if set to test mode, set divider enable
-		uint16_t action = 0;
-		uint16_t div_en = 0;
-		if (vr_test_mode_flag) {
-			action = NO_ACTION;
-			div_en = DISABLE;
-		} else {
-			action = LATCH_OFF;
-			div_en = ENABLE;
-		}
-		// NUWA0/1 (mp29816a/mp29526): ovp2 action is no action in both normal and test mode
-		uint16_t nuwa_ovp2_action = NO_ACTION;
-		for (uint8_t i = 0; i <= VR_RAIL_E_ASIC_P0V75_NUWA1_VDD; i++) {
-			if (!fab2_mps_ic_second_source[i]) {
-				if (set_vr_mp29816a_reg(i, &nuwa_ovp2_action, OVP_2_ACTION))
-					LOG_ERR("set vr %d ovp2 action fail!", i);
-			} else {
-				if (set_vr_mp29526_reg(i, &nuwa_ovp2_action, OVP_2_ACTION))
-					LOG_ERR("set vr %d ovp2 action fail!", i);
-			}
-		}
-		for (uint8_t i = VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD; i < VR_RAIL_E_P3V3_OSFP_VOLT_V;
-		     i++) {
-			// set ovp2 action to no action
-			if (set_vr_mp2971_reg(i, &action, OVP_2_ACTION))
-				LOG_ERR("set vr %d ovp2 action fail!", i);
-			// set divider enable/disable
-			if (i == VR_RAIL_E_ASIC_P1V8_VPP_HBM0246 ||
-			    i == VR_RAIL_E_ASIC_P1V8_VPP_HBM1357)
-				// divider always disable for HBM VPP rails
-				continue;
-			if (set_vr_mp2971_reg(i, &div_en, DIV_EN))
-				LOG_ERR("set vr %d divider enable/disable fail!", i);
-		}
-
-		set_mps_vr_test_mode_reg((onoff ? false : true));
-	} else {
-		LOG_ERR("VR module %d is not supported!", vr);
 	}
+
+	if (!onoff) {
+		if (is_vr_normal_setting_saved() && !vr_test_mode_eeprom_set_flag(0))
+			LOG_ERR("clear vr test mode flag in eeprom fail");
+		vr_test_mode_flag = false;
+	}
+
+	return true;
 }
 
 void vr_test_mode_handler(void *arg1, void *arg2, void *arg3)
@@ -616,10 +759,22 @@ void vr_test_mode_handler(void *arg1, void *arg2, void *arg3)
 
 void init_vr_test_mode_polling(void)
 {
-	if (is_mb_dc_on()) {
-		if (check_vr_slow_ocp_match_test_mode()) {
+	vr_test_mode_eeprom_load();
+
+	// the eeprom flag tells whether the MMC left the VR in test mode
+	if (is_vr_normal_setting_saved()) {
+		if (is_ac_lost()) {
+			// VR was power cycled, its test mode values are gone
+			LOG_INF("AC lost, clear vr test mode flag in eeprom");
+			vr_test_mode_eeprom_set_flag(0);
+		} else if (!is_mb_dc_on()) {
+			// DC off event missed (e.g. MMC reboot during DC off), same as the DC off handler
+			LOG_INF("DC off, exit the vr test mode");
+			vr_test_mode_enable(false);
+		} else {
+			// MMC reboot with DC on: resume test mode, normal setting in eeprom is kept
+			LOG_INF("vr test mode flag set in eeprom, resume VR TEST MODE");
 			vr_test_mode_enable(true);
-			LOG_INF("Slow OCP value is the same, start VR TEST MODE");
 		}
 	}
 

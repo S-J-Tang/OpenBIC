@@ -1866,6 +1866,13 @@ int get_vr_mp29526_reg(uint8_t rail, uint16_t *get_data, uint8_t get_reg)
 	uint16_t vout = 0, vid_thr = 0;
 
 	switch (get_reg) {
+	case UVP_THRESHOLD:
+		/* Same register as set UVP_THRESHOLD (07h UV_VID_THR) */
+		if (!mp29526_get_uv_vid_threshold(cfg, pre_proc_args->vr_page, get_data)) {
+			LOG_ERR("The VR mp29526 uvp threshold reading failed");
+			goto err;
+		}
+		break;
 	case UVP:
 		/* Same as mp29816a: absolute UVP = VOUT - UV_VID_THR (07h) */
 		if (!mp29526_get_vout_command(cfg, pre_proc_args->vr_page, &vout) ||
@@ -1913,6 +1920,12 @@ int get_vr_mp29526_reg(uint8_t rail, uint16_t *get_data, uint8_t get_reg)
 			goto err;
 		}
 		*get_data = vout + vid_thr;
+		break;
+	case OVP_2_ACTION:
+		if (!mp29526_get_ovp_2_action(cfg, pre_proc_args->vr_page, get_data)) {
+			LOG_ERR("The VR mp29526 ovp 2 action reading failed");
+			goto err;
+		}
 		break;
 	default:
 		LOG_ERR("Unsupport VR mp29526 getting reg (0x%x)", get_reg);
@@ -2012,6 +2025,12 @@ int get_vr_mp29816a_reg(uint8_t rail, uint16_t *get_data, uint8_t get_reg)
 	}
 
 	switch (get_reg) {
+	case UVP_THRESHOLD:
+		if (!mp29816a_get_uvp_threshold(cfg, get_data)) {
+			LOG_ERR("The VR mp29816a uvp threshold reading failed");
+			goto err;
+		}
+		break;
 	case UVP:
 		if (!mp29816a_get_uvp(cfg, get_data)) {
 			LOG_ERR("The VR mp29816a uvp threshold setting failed");
@@ -2054,6 +2073,12 @@ int get_vr_mp29816a_reg(uint8_t rail, uint16_t *get_data, uint8_t get_reg)
 			goto err;
 		}
 		break;
+	case OVP_2_ACTION:
+		if (!mp29816a_get_ovp_2_action(cfg, get_data)) {
+			LOG_ERR("The VR mp29816a ovp 2 action reading failed");
+			goto err;
+		}
+		break;
 	default:
 		LOG_ERR("Unsupport VR mp29816a getting reg (0x%x)", get_reg);
 		goto err;
@@ -2090,6 +2115,12 @@ int get_vr_mp2971_reg(uint8_t rail, uint16_t *get_data, uint8_t get_reg)
 	vr_pre_proc_arg *pre_proc_args = (vr_pre_proc_arg *)cfg->pre_sensor_read_args;
 
 	switch (get_reg) {
+	case UVP_THRESHOLD:
+		if (!mp2971_get_uvp_threshold(cfg, pre_proc_args->vr_page, get_data)) {
+			LOG_ERR("The VR mp2971 uvp threshold reading failed");
+			goto err;
+		}
+		break;
 	case UVP:
 		if (!mp2971_get_uvp(cfg, pre_proc_args->vr_page, get_data)) {
 			LOG_ERR("The VR mp2971 uvp threshold setting failed");
@@ -2129,6 +2160,12 @@ int get_vr_mp2971_reg(uint8_t rail, uint16_t *get_data, uint8_t get_reg)
 	case OVP_2:
 		if (!mp2971_get_ovp_2(cfg, pre_proc_args->vr_page, get_data)) {
 			LOG_ERR("The VR mp2971 ovp 1 setting failed");
+			goto err;
+		}
+		break;
+	case DIV_EN:
+		if (!mp2971_get_thres_div_en(cfg, pre_proc_args->vr_page, get_data)) {
+			LOG_ERR("The VR mp2971 divider reading failed");
 			goto err;
 		}
 		break;
