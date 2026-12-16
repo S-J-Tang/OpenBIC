@@ -48,13 +48,15 @@ void cmd_vr_test_mode_start(const struct shell *shell, size_t argc, char **argv)
 {
 	if (!cmd_is_dc_on(shell))
 		return;
-	vr_test_mode_enable(true);
+	if (!vr_test_mode_enable(true))
+		shell_error(shell, "enter vr test mode fail");
 }
 void cmd_vr_test_mode_exit(const struct shell *shell, size_t argc, char **argv)
 {
 	if (!cmd_is_dc_on(shell))
 		return;
-	vr_test_mode_enable(false);
+	if (!vr_test_mode_enable(false))
+		shell_error(shell, "exit vr test mode fail");
 }
 
 void cmd_vr_test_mode_show_default(const struct shell *shell, size_t argc, char **argv)
@@ -62,61 +64,81 @@ void cmd_vr_test_mode_show_default(const struct shell *shell, size_t argc, char 
 	if (!cmd_is_dc_on(shell))
 		return;
 	uint8_t vr = get_vr_module();
+	if (vr != VR_MODULE_RNS && vr != VR_MODULE_MPS) {
+		shell_error(shell, "vr module not support");
+		return;
+	}
+
+	// normal values saved in eeprom before entering vr test mode
+	const vr_test_mode_eeprom_t *saved = get_vr_test_mode_eeprom();
+	if (!saved) {
+		shell_warn(shell, "no vr normal setting in eeprom, run vr_test_mode start first");
+		return;
+	}
+
+	shell_print(shell, "vr test mode flag in eeprom: %d", saved->test_mode_flag);
 	if (vr == VR_MODULE_RNS) {
-		// RNS
-		shell_print(shell, "%-30s | %-11s | %-11s | %-7s | %-7s | %-9s | %-12s | %-12s ",
+		shell_print(shell,
+			    "%-30s | %-11s | %-11s | %-7s | %-7s | %-9s | %-12s | %-12s | %-8s ",
 			    "VR RAIL NAME", "FAST OCP(A)", "SLOW OCP(A)", "UVP(mV)", "OVP(mV)",
-			    "V MAX(mV)", "VSET MIN(mV)", "VSET MAX(mV)");
+			    "V MAX(mV)", "VSET MIN(mV)", "VSET MAX(mV)", "VOUT(mV)");
 		shell_print(
 			shell,
-			"--------------------------------------------------------------------------------------------------------------------------");
+			"-----------------------------------------------------------------------------------------------------------------------------------");
 
-		for (uint8_t i = 0; i < vr_test_mode_table_dafault_size; i++) {
+		for (uint8_t i = 0; i < VR_TEST_MODE_RAIL_NUM; i++) {
 			uint8_t *rail_name = NULL;
 			if (vr_rail_name_get((uint8_t)i, &rail_name)) {
-				const vr_test_mode_setting_t *cfg = &vr_test_mode_table_default[i];
+				const rns_vr_normal_setting_t *n = &saved->rns[i];
 
-				uint16_t uvp = 0;
-				uint16_t ovp = 0;
-				if (!use_offset_uvp_ovp(i)) {
-					uvp = cfg->uvp;
-					ovp = cfg->ovp;
-				} else if (!get_vr_offset_uvp_ovp(i, &uvp, &ovp)) {
+				// eeprom keeps the fixed UVP/OVP regs (0x44/0x40) for restore; on
+				// offset rails they are inactive in normal mode, the active values
+				// are vout -/+ the DMA offsets, which test mode does not touch
+				uint16_t uvp = n->uvp;
+				uint16_t ovp = n->ovp;
+				if (use_offset_uvp_ovp(i) && !get_vr_offset_uvp_ovp(i, &uvp, &ovp))
 					shell_warn(shell, "get vr %d uvp/ovp fail", i);
-				}
 
 				shell_print(
 					shell,
-					"%-30s | %-11d | %-11d | %-7d | %-7d | %-9d | %-12d | %-12d ",
-					(char *)rail_name, (cfg->fast_ocp / 10),
-					((cfg->slow_ocp / 10)), uvp, ovp, cfg->vout_max,
-					cfg->vset_min, cfg->vset_max);
-			}
-		}
-	} else if (vr == VR_MODULE_MPS) {
-		// MPS
-		shell_print(shell, "MPS");
-		shell_print(shell, "%-30s | %-12s | %-7s | %-8s | %-9s | %-9s | %-12s | %-12s ",
-			    "VR RAIL NAME", "Total OCP(A)", "UVP(mv)", "OVP1(mV)", "OVP2(mV)",
-			    "V MAX(mV)", "VSET MIN(mV)", "VSET MAX(mV)");
-		shell_print(
-			shell,
-			"--------------------------------------------------------------------------------------------------------------------------");
-		// mp29816c
-		for (uint8_t i = 0; i < vr_mps_normal_mode_table_size; i++) {
-			uint8_t *rail_name = NULL;
-			if (vr_rail_name_get((uint8_t)i, &rail_name)) {
-				const mps_vr_test_mode_setting_t *cfg =
-					&vr_mps_normal_mode_table[i];
-				shell_print(
-					shell,
-					"%-30s | %-12d | %-7d | %-8d | %-9d | %-9d | %-12d | %-12d",
-					(char *)rail_name, cfg->total_ocp, cfg->uvp, cfg->ovp1,
-					cfg->ovp2, cfg->vout_max, cfg->vset_min, cfg->vset_max);
+					"%-30s | %-11d | %-11d | %-7d | %-7d | %-9d | %-12d | %-12d | %-8d ",
+					(char *)rail_name, (n->fast_ocp / 10), (n->slow_ocp / 10),
+					uvp, ovp, n->vout_max, n->vset_min, n->vset_max, n->vout);
 			}
 		}
 	} else {
-		shell_error(shell, "vr module not support");
+		shell_print(shell, "MPS");
+		shell_print(
+			shell,
+			"%-30s | %-12s | %-15s | %-8s | %-9s | %-12s | %-12s | %-8s | %-11s | %-7s ",
+			"VR RAIL NAME", "Total OCP(A)", "UVP THRES(mV)", "OVP1(mV)", "V MAX(mV)",
+			"VSET MIN(mV)", "VSET MAX(mV)", "VOUT(mV)", "OVP2 ACTION", "DIVIDER");
+		shell_print(
+			shell,
+			"--------------------------------------------------------------------------------------------------------------------------------------------------------");
+
+		for (uint8_t i = 0; i < VR_TEST_MODE_RAIL_NUM; i++) {
+			uint8_t *rail_name = NULL;
+			if (vr_rail_name_get((uint8_t)i, &rail_name)) {
+				const mps_vr_normal_setting_t *n = &saved->mps[i];
+				// NUWA ovp2 is always no action; "-": not touched by test mode
+				const char *action = (i <= VR_RAIL_E_ASIC_P0V75_NUWA1_VDD) ?
+							     "no action" :
+						     (n->ovp2_action == NO_ACTION) ? "no action" :
+						     (n->ovp2_action == LATCH_OFF) ? "latch-off" :
+										     "-";
+				const char *div = (n->div_en == ENABLE)	 ? "enable" :
+						  (n->div_en == DISABLE) ? "disable" :
+									   "-";
+
+				shell_print(
+					shell,
+					"%-30s | %-12d | %-15d | %-8d | %-9d | %-12d | %-12d | %-8d | %-11s | %-7s ",
+					(char *)rail_name, n->total_ocp, n->uvp_threshold, n->ovp1,
+					n->vout_max, n->vset_min, n->vset_max, n->vout, action,
+					div);
+			}
+		}
 	}
 }
 
@@ -241,8 +263,8 @@ void cmd_vr_test_mode_show_real(const struct shell *shell, size_t argc, char **a
 		uint16_t total_ocp = 0;
 		uint16_t ovp_1 = 0;
 		uint16_t ovp_2 = 0;
+		uint16_t ovp_2_action = 0;
 		char ovp2_str[16];
-		uint8_t test_mode = get_vr_test_mode_flag() ? 1 : 0;
 
 		shell_print(shell, "MPS");
 		shell_print(shell, "%-30s | %-12s | %-7s | %-8s | %-9s | %-9s | %-12s | %-12s ",
@@ -254,6 +276,7 @@ void cmd_vr_test_mode_show_real(const struct shell *shell, size_t argc, char **a
 		// not include P3V3
 		for (uint8_t i = 0; i <= VR_RAIL_E_ASIC_P0V75_NUWA1_VDD; i++) {
 			uint8_t *rail_name = NULL;
+			ovp_2_action = OVP2_ACTION_UNKNOWN;
 			if (!fab2_mps_ic_second_source[i]) {
 				get_vr_mp29816a_reg(i, &uvp, UVP);
 				get_vr_mp29816a_reg(i, &vout_max, VOUT_MAX);
@@ -262,6 +285,7 @@ void cmd_vr_test_mode_show_real(const struct shell *shell, size_t argc, char **a
 				get_vr_mp29816a_reg(i, &total_ocp, TOTAL_OCP);
 				get_vr_mp29816a_reg(i, &ovp_1, OVP_1);
 				get_vr_mp29816a_reg(i, &ovp_2, OVP_2);
+				get_vr_mp29816a_reg(i, &ovp_2_action, OVP_2_ACTION);
 			} else {
 				get_vr_mp29526_reg(i, &uvp, UVP);
 				get_vr_mp29526_reg(i, &vout_max, VOUT_MAX);
@@ -270,14 +294,12 @@ void cmd_vr_test_mode_show_real(const struct shell *shell, size_t argc, char **a
 				get_vr_mp29526_reg(i, &total_ocp, TOTAL_OCP);
 				get_vr_mp29526_reg(i, &ovp_1, OVP_1);
 				get_vr_mp29526_reg(i, &ovp_2, OVP_2);
+				get_vr_mp29526_reg(i, &ovp_2_action, OVP_2_ACTION);
 			}
-			if (test_mode) {
-				// test mode
+			if (ovp_2_action == NO_ACTION)
 				snprintf(ovp2_str, sizeof(ovp2_str), "no action");
-			} else {
-				// normal mode
+			else
 				snprintf(ovp2_str, sizeof(ovp2_str), "%d", ovp_2);
-			}
 			if (vr_rail_name_get((uint8_t)i, &rail_name)) {
 				shell_print(
 					shell,
@@ -290,6 +312,7 @@ void cmd_vr_test_mode_show_real(const struct shell *shell, size_t argc, char **a
 		for (uint8_t j = VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD; j < VR_RAIL_E_P3V3_OSFP_VOLT_V;
 		     j++) {
 			uint8_t *rail_name = NULL;
+			ovp_2_action = OVP2_ACTION_UNKNOWN;
 			get_vr_mp2971_reg(j, &uvp, UVP);
 			get_vr_mp2971_reg(j, &vout_max, VOUT_MAX);
 			get_vr_mp2971_reg(j, &vout_command, VOUT_COMMAND);
@@ -297,13 +320,11 @@ void cmd_vr_test_mode_show_real(const struct shell *shell, size_t argc, char **a
 			get_vr_mp2971_reg(j, &total_ocp, TOTAL_OCP);
 			get_vr_mp2971_reg(j, &ovp_1, OVP_1);
 			get_vr_mp2971_reg(j, &ovp_2, OVP_2);
-			if (test_mode) {
-				// test mode
+			get_vr_mp2971_reg(j, &ovp_2_action, OVP_2_ACTION);
+			if (ovp_2_action == NO_ACTION)
 				snprintf(ovp2_str, sizeof(ovp2_str), "no action");
-			} else {
-				// normal mode
+			else
 				snprintf(ovp2_str, sizeof(ovp2_str), "%d", ovp_2);
-			}
 			if (vr_rail_name_get((uint8_t)j, &rail_name)) {
 				shell_print(
 					shell,
