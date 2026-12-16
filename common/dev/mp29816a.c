@@ -938,6 +938,23 @@ bool mp29816a_set_uvp_threshold(sensor_cfg *cfg, uint16_t *write_uvp_threshold)
 	return true;
 }
 
+// inverse of mp29816a_set_uvp_threshold(): threshold = MFR_UVP_DELTA_R1 * 50mV + 50mV
+bool mp29816a_get_uvp_threshold(sensor_cfg *cfg, uint16_t *uvp_threshold)
+{
+	CHECK_NULL_ARG_WITH_RETURN(cfg, false);
+	CHECK_NULL_ARG_WITH_RETURN(uvp_threshold, false);
+	uint8_t data[2] = { 0, 0 };
+	if (!mp29816a_i2c_read(cfg->port, cfg->target_addr, PMBUS_VOUT_UV_FAULT_LIMIT, data,
+			       sizeof(data))) {
+		return false;
+	}
+	uint16_t read_value = data[0] | (data[1] << 8);
+	uint16_t code = (read_value & UVP_THRESHOLD_MFR_UVP_DELTA_R1) >> 9;
+
+	*uvp_threshold = (code * 50) + 50;
+	return true;
+}
+
 float get_iout_scale_bit_a(sensor_cfg *cfg)
 {
 	uint8_t iout_scale_bit[2] = { 0, 0 };
