@@ -298,21 +298,32 @@ BUILD_ASSERT((VR_TEST_MODE_NORMAL_SETTINGS_OFFSET % EEPROM_WRITE_SIZE) == 0,
 static vr_test_mode_eeprom_t vr_test_mode_eeprom;
 static bool vr_test_mode_eeprom_valid = false;
 
-static bool vr_test_mode_eeprom_access(bool is_write, uint16_t len)
+// rns/mps share the union, both start right after the header
+#define VR_TEST_MODE_EEPROM_HEADER_SIZE offsetof(vr_test_mode_eeprom_t, rns)
+
+// write one chunk (must not cross an EEPROM_WRITE_SIZE boundary)
+static bool vr_test_mode_eeprom_write_chunk(uint16_t off, const uint8_t *buf, uint16_t len)
+{
+	uint32_t addr = VR_TEST_MODE_NORMAL_SETTINGS_OFFSET + off;
+
+	if (!plat_eeprom_write(addr, (uint8_t *)buf, len)) {
+		LOG_ERR("write vr test mode eeprom 0x%x fail", addr);
+		return false;
+	}
+	k_msleep(VR_TEST_MODE_EEPROM_WRITE_DELAY_MS);
+
+	return true;
+}
+
+static bool vr_test_mode_eeprom_read_all(void)
 {
 	uint8_t *buf = (uint8_t *)&vr_test_mode_eeprom;
+	uint16_t len = sizeof(vr_test_mode_eeprom);
 
 	for (uint16_t off = 0; off < len; off += EEPROM_WRITE_SIZE) {
-		uint16_t chunk = MIN(EEPROM_WRITE_SIZE, len - off);
 		uint32_t addr = VR_TEST_MODE_NORMAL_SETTINGS_OFFSET + off;
 
-		if (is_write) {
-			if (!plat_eeprom_write(addr, buf + off, chunk)) {
-				LOG_ERR("write vr test mode eeprom 0x%x fail", addr);
-				return false;
-			}
-			k_msleep(VR_TEST_MODE_EEPROM_WRITE_DELAY_MS);
-		} else if (!plat_eeprom_read(addr, buf + off, chunk)) {
+		if (!plat_eeprom_read(addr, buf + off, MIN(EEPROM_WRITE_SIZE, len - off))) {
 			LOG_ERR("read vr test mode eeprom 0x%x fail", addr);
 			return false;
 		}
@@ -321,10 +332,36 @@ static bool vr_test_mode_eeprom_access(bool is_write, uint16_t len)
 	return true;
 }
 
+/*
+ * Write the whole snapshot so that a valid header (flag = 1) is never seen with partial rail data
+ * (MMC reset or i2c error in the middle of the write):
+ * 1. invalidate the header
+ * 2. write the rail data, from the 2nd chunk to the last one
+ * 3. write the 1st chunk last, it carries the valid header
+ */
+static bool vr_test_mode_eeprom_write_all(void)
+{
+	const uint8_t *buf = (const uint8_t *)&vr_test_mode_eeprom;
+	uint16_t len = sizeof(vr_test_mode_eeprom);
+	uint8_t invalid_header[VR_TEST_MODE_EEPROM_HEADER_SIZE];
+
+	memset(invalid_header, 0xFF, sizeof(invalid_header));
+	if (!vr_test_mode_eeprom_write_chunk(0, invalid_header, sizeof(invalid_header)))
+		return false;
+
+	for (uint16_t off = EEPROM_WRITE_SIZE; off < len; off += EEPROM_WRITE_SIZE) {
+		if (!vr_test_mode_eeprom_write_chunk(off, buf + off,
+						     MIN(EEPROM_WRITE_SIZE, len - off)))
+			return false;
+	}
+
+	return vr_test_mode_eeprom_write_chunk(0, buf, MIN(EEPROM_WRITE_SIZE, len));
+}
+
 static void vr_test_mode_eeprom_load(void)
 {
 	vr_test_mode_eeprom_valid = false;
-	if (!vr_test_mode_eeprom_access(false, sizeof(vr_test_mode_eeprom)))
+	if (!vr_test_mode_eeprom_read_all())
 		return;
 
 	if (vr_test_mode_eeprom.magic != VR_TEST_MODE_EEPROM_MAGIC ||
@@ -341,7 +378,8 @@ static bool vr_test_mode_eeprom_set_flag(uint8_t flag)
 {
 	vr_test_mode_eeprom.test_mode_flag = flag;
 	// the flag lives in the header, only rewrite the header
-	return vr_test_mode_eeprom_access(true, offsetof(vr_test_mode_eeprom_t, rns));
+	return vr_test_mode_eeprom_write_chunk(0, (const uint8_t *)&vr_test_mode_eeprom,
+					       VR_TEST_MODE_EEPROM_HEADER_SIZE);
 }
 
 static bool is_vr_normal_setting_saved(void)
@@ -632,20 +670,24 @@ static bool save_vr_normal_setting(uint8_t vr)
 	if (is_vr_normal_setting_saved())
 		return true;
 
+	// capture overwrites the ram copy, don't let show default read it half updated
+	vr_test_mode_eeprom_valid = false;
 	bool ok =
 		(vr == VR_MODULE_RNS) ? capture_rns_normal_setting() : capture_mps_normal_setting();
-	if (!ok)
+	if (!ok) {
+		// eeprom is untouched, get the previous snapshot back for show default
+		vr_test_mode_eeprom_load();
 		return false;
+	}
 
 	vr_test_mode_eeprom.magic = VR_TEST_MODE_EEPROM_MAGIC;
 	vr_test_mode_eeprom.version = VR_TEST_MODE_EEPROM_VERSION;
 	vr_test_mode_eeprom.test_mode_flag = 1;
 	vr_test_mode_eeprom.vr_module = vr;
 	memset(vr_test_mode_eeprom.reserved, 0xFF, sizeof(vr_test_mode_eeprom.reserved));
-	if (!vr_test_mode_eeprom_access(true, sizeof(vr_test_mode_eeprom))) {
-		vr_test_mode_eeprom_valid = false;
+	// on failure the eeprom header is left invalid, no partial snapshot is used after reboot
+	if (!vr_test_mode_eeprom_write_all())
 		return false;
-	}
 	vr_test_mode_eeprom_valid = true;
 
 	return true;
