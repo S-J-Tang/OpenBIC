@@ -86,6 +86,12 @@ static uint8_t pldm_pre_bic_update(void *fw_update_param)
 {
 	ARG_UNUSED(fw_update_param);
 
+	// new MMC FW may not accept the EEPROM snapshot (layout version), VR could not be restored
+	if (get_vr_test_mode_flag()) {
+		LOG_ERR("vr test mode is enabled, exit vr test mode before bic update");
+		return 1;
+	}
+
 	/* Stop sensor polling */
 	set_plat_sensor_polling_enable_flag(false);
 	LOG_INF("Stop pldm sensor polling");
