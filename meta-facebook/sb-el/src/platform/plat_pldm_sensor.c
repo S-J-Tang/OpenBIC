@@ -12175,7 +12175,10 @@ void quick_sensor_poll_handler(void *arug0, void *arug1, void *arug2)
 			get_fw_version_boot0_from_asic();
 			uint32_t asic_version = plat_get_image_version(BOOT0_HAMSA) & 0xFFFFFF;
 
-			if (asic_version != 0 && asic_version != 0xFFFFFF)
+			bool version_ready = (asic_version != 0 && asic_version != 0xFFFFFF);
+
+			set_asic_version_ready(version_ready);
+			if (version_ready)
 				gpio_set(I3C_ELECTRA_ALERT_R_N, GPIO_LOW);
 			else
 				gpio_set(I3C_ELECTRA_ALERT_R_N, GPIO_HIGH);

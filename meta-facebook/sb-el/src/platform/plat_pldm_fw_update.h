@@ -85,4 +85,5 @@ bool plat_get_image_crc_checksum_from_flash(uint8_t index, uint32_t *data_ver, u
 uint32_t plat_get_image_version(uint8_t index);
 void update_temp_boot0_version(uint32_t version, uint8_t index);
 void get_fw_version_boot0_from_asic(void);
+void set_asic_version_ready(bool ready);
 #endif /* _PLAT_FWUPDATE_H_ */

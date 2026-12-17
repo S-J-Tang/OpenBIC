@@ -55,6 +55,7 @@ static bool get_boot0_nuwa1_fw_version(void *info_p, uint8_t *buf, uint8_t *len)
 
 static uint32_t crc_boot0[BOOT0_MAX] = { 0 };
 static uint32_t version_boot0[BOOT0_MAX] = { 0 };
+static bool asic_version_ready = false;
 const struct device *i2c_dev;
 
 typedef struct {
@@ -390,7 +391,8 @@ static bool get_boot0_hamsa_fw_version(void *info_p, uint8_t *buf, uint8_t *len)
 	buf_p += strlen(remain_str_p);
 	*len += strlen(remain_str_p);
 	uint8_t *version = (uint8_t *)&version_boot0[BOOT0_HAMSA];
-	LOG_INF("version_boot0[BOOT0_HAMSA]: %x", version_boot0[BOOT0_HAMSA]);
+	if (!asic_version_ready)
+		LOG_INF("version_boot0[BOOT0_HAMSA]: %x", version_boot0[BOOT0_HAMSA]);
 	// bin2hex: 3 bytes → 6 charsgit s
 	int hex_len = bin2hex(version, 3, buf_p, 6);
 
@@ -427,7 +429,8 @@ static bool get_boot0_nuwa0_fw_version(void *info_p, uint8_t *buf, uint8_t *len)
 	buf_p += strlen(remain_str_p);
 	*len += strlen(remain_str_p);
 	uint8_t *version = (uint8_t *)&version_boot0[BOOT0_NUWA0];
-	LOG_INF("version_boot0[BOOT0_NUWA0]: %x", version_boot0[BOOT0_NUWA0]);
+	if (!asic_version_ready)
+		LOG_INF("version_boot0[BOOT0_NUWA0]: %x", version_boot0[BOOT0_NUWA0]);
 	// bin2hex: 3 bytes → 6 chars
 	int hex_len = bin2hex(version, 3, buf_p, 6);
 	buf_p += hex_len;
@@ -461,7 +464,8 @@ static bool get_boot0_nuwa1_fw_version(void *info_p, uint8_t *buf, uint8_t *len)
 	buf_p += strlen(remain_str_p);
 	*len += strlen(remain_str_p);
 	uint8_t *version = (uint8_t *)&version_boot0[BOOT0_NUWA1];
-	LOG_INF("version_boot0[BOOT0_NUWA1]: %x", version_boot0[BOOT0_NUWA1]);
+	if (!asic_version_ready)
+		LOG_INF("version_boot0[BOOT0_NUWA1]: %x", version_boot0[BOOT0_NUWA1]);
 	// bin2hex: 3 bytes → 6 chars
 	int hex_len = bin2hex(version, 3, buf_p, 6);
 	buf_p += hex_len;
@@ -1765,4 +1769,9 @@ void pal_warm_reset_prepare()
 void update_temp_boot0_version(uint32_t version, uint8_t index)
 {
 	version_boot0[index] = version;
+}
+
+void set_asic_version_ready(bool ready)
+{
+	asic_version_ready = ready;
 }
