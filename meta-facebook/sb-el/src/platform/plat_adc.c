@@ -184,7 +184,7 @@ float get_adc_nuwa_inst_pwr_w(uint8_t nuwa_idx)
 	}
 
 	/* current (A) */
-	float cur = adc_raw_v_to_apms(raw, vref);
+	float cur = adc_raw_v_to_apms(raw, vref, nuwa_idx);
 
 	/* power(W) */
 	return v * cur;
@@ -210,11 +210,46 @@ void set_adc_ucr_status(uint8_t idx, bool status)
 	adc_info[idx].ucr_status = status;
 }
 
+/* AD4058 Vimon piecewise calibration (Y = gain * X + offset) */
+float ad4058_calibrate_vimon(float x, uint8_t nuwa_idx)
+{
+	float y = x;
+
+	if (nuwa_idx == ADC_EL_IDX_NUWA0) {
+		if (x < 0.55f)
+			y = 0.999095f * x - 0.012582f;
+		else if (x < 1.05f)
+			y = 1.003927f * x - 0.015474f;
+		else
+			y = 1.041868f * x - 0.056383f;
+	} else if (nuwa_idx == ADC_EL_IDX_NUWA1) {
+		if (x < 0.55f)
+			y = 0.997447f * x - 0.011932f;
+		else if (x < 1.05f)
+			y = 1.001385f * x - 0.013422f;
+		else
+			y = 1.031889f * x - 0.047423f;
+	}
+
+	return (y < 0.0f) ? 0.0f : y;
+}
+
 /* current (A) */
-float adc_raw_v_to_apms(uint16_t v, float vref)
+float adc_raw_v_to_apms(uint16_t v, float vref, uint8_t nuwa_idx)
 {
 	float temp_v = ((float)v / 0xffff) * vref;
-	return (get_vr_module() == VR_MODULE_MPS) ? 1000 * temp_v * 0.796 : 1000 * temp_v * 0.797;
+
+	if (get_adc_type() == ADI_AD4058)
+		temp_v = ad4058_calibrate_vimon(temp_v, nuwa_idx);
+
+	if (get_vr_module() != VR_MODULE_MPS)
+		return 1000 * temp_v * 0.797;
+
+	/* MPS: 2nd source MP2971 + MP29526 uses 0.8, MP2971 + MP29816C uses 0.796 */
+	if (is_vr_vendor_2nd_mps())
+		return 1000 * temp_v * 0.8f;
+
+	return 1000 * temp_v * 0.796f;
 }
 
 uint16_t float_voltage_transfer_to_uint16(float temp_voltage_value)
@@ -274,8 +309,8 @@ static void update_adc_info(uint16_t raw_data, uint8_t base_idx, float vref)
 		adc->vr_voltage_buf[adc->buf_idx] = voltage_packed;
 		adc->vr_sum += uint16_voltage_transfer_to_float(adc->vr_voltage_buf[adc->buf_idx]);
 		// average pwr = average voltage * average current
-		adc->pwr_avg_val =
-			(adc->vr_sum / adc->avg_times) * adc_raw_v_to_apms(adc->avg_val, vref);
+		adc->pwr_avg_val = (adc->vr_sum / adc->avg_times) *
+				   adc_raw_v_to_apms(adc->avg_val, vref, base_idx);
 
 		// decrease buffer idx
 		adc->buf_idx = (adc->buf_idx + 1) % adc->avg_times;

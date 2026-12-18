@@ -94,7 +94,7 @@ void shell_adc_get_averge_val(const struct shell *shell, uint8_t idx)
 	uint8_t lv = (idx == 0 || idx == 1) ? 2 : 3;
 
 	shell_warn(shell, "LV%d NUWA%d CURR: %f(A)", lv, idx % 2,
-		   adc_raw_v_to_apms(get_adc_averge_val(idx), vref));
+		   adc_raw_v_to_apms(get_adc_averge_val(idx), vref, idx % 2));
 
 	float pwr = get_adc_vr_pwr(idx);
 	shell_warn(shell, "LV%d NUWA%d PWR:  %f(W)", lv, idx % 2, pwr);
@@ -106,6 +106,9 @@ void shell_adc_get_averge_val(const struct shell *shell, uint8_t idx)
 	uint16_t adc_voltage_average = get_adc_averge_val(idx);
 	float adc_volt = ((float)adc_voltage_average / 65536) * vref;
 	shell_warn(shell, "LV%d NUWA%d ADC VOLT: %f(V)", lv, idx % 2, adc_volt);
+	if (adc_type == ADI_AD4058)
+		shell_warn(shell, "LV%d NUWA%d ADC CALIBRATED VOLT: %f(V)", lv, idx % 2,
+			   ad4058_calibrate_vimon(adc_volt, idx % 2));
 	shell_print(shell, "");
 }
 
@@ -174,7 +177,7 @@ void shell_adc_get_buf(const struct shell *shell, uint8_t idx)
 
 	shell_warn(shell, "LV%d NUWA%d CURR (len=%d)(unit=A)): ", lv, idx % 2, len);
 	for (uint16_t i = 0; i < len; i++) {
-		shell_fprintf(shell, SHELL_NORMAL, "%f ", adc_raw_v_to_apms(buf[i], vref));
+		shell_fprintf(shell, SHELL_NORMAL, "%f ", adc_raw_v_to_apms(buf[i], vref, idx % 2));
 		if ((i + 1) % 10 == 0) {
 			shell_print(shell, "");
 		}
@@ -187,7 +190,7 @@ void shell_adc_get_buf(const struct shell *shell, uint8_t idx)
 		// average pwr = average voltage * average current
 		// P = V * I
 		float pwr_buf = uint16_voltage_transfer_to_float(vr_buf[i]) *
-				adc_raw_v_to_apms(buf[i], vref);
+				adc_raw_v_to_apms(buf[i], vref, idx % 2);
 		shell_fprintf(shell, SHELL_NORMAL, "%f ", pwr_buf);
 		if ((i + 1) % 10 == 0) {
 			shell_print(shell, "");

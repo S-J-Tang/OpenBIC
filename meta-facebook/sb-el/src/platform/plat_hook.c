@@ -131,9 +131,11 @@ bool post_adc_sensor_read(sensor_cfg *cfg, void *args, int *reading)
 	}
 
 	if (cfg->num == SENSOR_NUM_ASIC_IMON_NUWA0_VDD_CURR_A)
-		val = adc_raw_v_to_apms(get_adc_averge_val(ADC_IDX_NUWA0_2), vref);
+		val = adc_raw_v_to_apms(get_adc_averge_val(ADC_IDX_NUWA0_2), vref,
+					ADC_EL_IDX_NUWA0);
 	else if (cfg->num == SENSOR_NUM_ASIC_IMON_NUWA1_VDD_CURR_A)
-		val = adc_raw_v_to_apms(get_adc_averge_val(ADC_IDX_NUWA1_2), vref);
+		val = adc_raw_v_to_apms(get_adc_averge_val(ADC_IDX_NUWA1_2), vref,
+					ADC_EL_IDX_NUWA1);
 	else
 		return false;
 
