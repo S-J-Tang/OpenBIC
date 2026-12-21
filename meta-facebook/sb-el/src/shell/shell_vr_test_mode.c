@@ -185,17 +185,13 @@ void cmd_vr_test_mode_show_val(const struct shell *shell, size_t argc, char **ar
 				const mps_vr_test_mode_setting_t *cfg = &vr_mps_test_mode_table[i];
 				uint8_t rail = cfg->vr_rail;
 				uint16_t vout = 0;
-				int32_t uvp_show = 0;
-				if (i >= VR_RAIL_E_ASIC_P0V9_OWL_E_TRVDD) {
-					/* mp2971 rails only; NUWA0/1 are not mp2971 */
-					get_vr_mp2971_reg(rail, &vout, VOUT_COMMAND);
-					/* uvp = vout- 400 mv (default) */
-					uvp_show = (int32_t)vout - 400;
-					if (uvp_show < 0)
-						uvp_show = 0;
+				/* MPS UVP is relative: uvp = vout - uvp threshold of the table */
+				if (plat_get_vout_command(rail, &vout)) {
+					int32_t uvp_show =
+						MAX((int32_t)vout - (int32_t)cfg->uvp_threshold, 0);
 					snprintf(uvp_str, sizeof(uvp_str), "%d", uvp_show);
 				} else {
-					snprintf(uvp_str, sizeof(uvp_str), ">=200");
+					snprintf(uvp_str, sizeof(uvp_str), "NA");
 				}
 				shell_print(
 					shell,
