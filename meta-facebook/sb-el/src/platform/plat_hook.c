@@ -148,7 +148,8 @@ bool post_adc_sensor_read(sensor_cfg *cfg, void *args, int *reading)
 
 /*
  * VOUT max/min and IOUT peak sensors. Only the NUWA0/1 VDD rails' RNS
- * (RAA228249, read over DMA) parts support them for now.
+ * (RAA228249, read over DMA) and 2nd-source MPS (MP29526, D2h/D3h/D4h)
+ * parts support them; MP29816C does not.
  */
 enum VR_LIMIT_TYPE_E {
 	VR_LIMIT_VOUT_MAX,
@@ -192,6 +193,13 @@ static sensor_cfg *get_vr_limit_rail_cfg(const vr_limit_sensor_t *entry)
 	return get_sensor_cfg_by_sensor_id(vr_rail_table[entry->rail].sensor_id);
 }
 
+/* MP29526 peak register per VR_LIMIT_TYPE_E */
+static const uint8_t mps_vr_limit_reg[] = {
+	[VR_LIMIT_VOUT_MAX] = MP29526_REG_READ_VOUT_MAX,
+	[VR_LIMIT_VOUT_MIN] = MP29526_REG_READ_VOUT_MIN,
+	[VR_LIMIT_IOUT_MAX] = MP29526_REG_READ_IOUT_PK,
+};
+
 bool plat_vr_limit_sensor_supported(uint8_t sensor_num)
 {
 	const vr_limit_sensor_t *entry = find_vr_limit_sensor(sensor_num);
@@ -202,7 +210,7 @@ bool plat_vr_limit_sensor_supported(uint8_t sensor_num)
 	if (cfg == NULL)
 		return false;
 
-	return (cfg->type == sensor_dev_raa228249);
+	return (cfg->type == sensor_dev_raa228249 || cfg->type == sensor_dev_mp29526);
 }
 
 static bool get_rns_vr_limit_value(const vr_limit_sensor_t *entry, float *val)
@@ -220,6 +228,29 @@ static bool get_rns_vr_limit_value(const vr_limit_sensor_t *entry, float *val)
 	return true;
 }
 
+static bool get_mps_vr_limit_value(const vr_limit_sensor_t *entry, sensor_cfg *cfg, float *val)
+{
+	bool ret = false;
+
+	if (cfg->pre_sensor_read_hook &&
+	    !cfg->pre_sensor_read_hook(cfg, cfg->pre_sensor_read_args)) {
+		LOG_ERR("sensor id: 0x%x pre-read fail", cfg->num);
+		return false;
+	}
+
+	vr_pre_proc_arg *pre_proc_args = (vr_pre_proc_arg *)cfg->pre_sensor_read_args;
+	uint8_t page = pre_proc_args ? pre_proc_args->vr_page : 0;
+
+	ret = mp29526_get_peak(cfg, page, mps_vr_limit_reg[entry->type], val);
+
+	if (cfg->post_sensor_read_hook &&
+	    !cfg->post_sensor_read_hook(cfg, cfg->post_sensor_read_args, NULL)) {
+		LOG_ERR("sensor id: 0x%x post-read fail", cfg->num);
+	}
+
+	return ret;
+}
+
 bool plat_get_vr_limit_value(uint8_t sensor_num, float *val)
 {
 	CHECK_NULL_ARG_WITH_RETURN(val, false);
@@ -235,6 +266,8 @@ bool plat_get_vr_limit_value(uint8_t sensor_num, float *val)
 	switch (cfg->type) {
 	case sensor_dev_raa228249:
 		return get_rns_vr_limit_value(entry, val);
+	case sensor_dev_mp29526:
+		return get_mps_vr_limit_value(entry, cfg, val);
 	default:
 		return false;
 	}
