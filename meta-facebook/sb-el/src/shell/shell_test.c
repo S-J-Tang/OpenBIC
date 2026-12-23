@@ -157,7 +157,7 @@ void cmd_info(const struct shell *shell, size_t argc, char **argv)
 
 	static const char *const ubc_module_str[] = {
 		[UBC_MODULE_DELTA] = "DELTA",
-		[UBC_MODULE_MPS] = "MPS",
+		[UBC_MODULE_REED] = "REED",
 		[UBC_MODULE_FLEX] = "FLEX",
 		[UBC_MODULE_LUXSHARE] = "LUXSHARE",
 	};

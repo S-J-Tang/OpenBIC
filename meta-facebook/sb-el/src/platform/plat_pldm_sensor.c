@@ -11669,7 +11669,10 @@ void change_sensor_cfg(uint8_t asic_board_id, uint8_t tmp_module, uint8_t vr_mod
 		ubc_change_type = sensor_dev_lx6301;
 		LOG_WRN("change UBC type to LUXSHARE");
 		break;
-	case UBC_MODULE_MPS:
+	case UBC_MODULE_REED:
+		ubc_change_type = sensor_dev_rsm3514e;
+		LOG_WRN("change UBC type to REED");
+		break;
 	case UBC_MODULE_FLEX:
 	case UBC_MODULE_CYNTEX:
 	case UBC_MODULE_UNKNOWN:
