@@ -24,9 +24,9 @@ static void print_plat_sensor_polling_status(const struct shell *shell)
 {
 	shell_print(
 		shell,
-		"get_sensor_polling all -> %d , ubc -> %d, ina238 -> %d, vr -> %d, temp -> %d, cpld -> %d ",
+		"get_sensor_polling all -> %d , ubc -> %d, pdb1 -> %d, vr -> %d, temp -> %d, cpld -> %d ",
 		get_plat_sensor_polling_enable_flag(), get_plat_sensor_ubc_polling_enable_flag(),
-		get_plat_sensor_ina238_polling_enable_flag(),
+		get_plat_sensor_pdb1_polling_enable_flag(),
 		get_plat_sensor_vr_polling_enable_flag(),
 		get_plat_sensor_temp_polling_enable_flag(), get_cpld_polling_enable_flag());
 }
@@ -86,21 +86,20 @@ void cmd_set_plat_sensor_polling_vr(const struct shell *shell, size_t argc, char
 	return;
 }
 
-void cmd_set_plat_sensor_polling_ina238(const struct shell *shell, size_t argc, char **argv)
+void cmd_set_plat_sensor_polling_pdb1(const struct shell *shell, size_t argc, char **argv)
 {
 	if (argc != 2) {
-		shell_warn(shell, "Help: set_sensor_polling ina238 <value>");
+		shell_warn(shell, "Help: set_sensor_polling pdb1 <value>");
 		return;
 	}
 	int value = strtol(argv[1], NULL, 10);
 	if (value != 0 && value != 1) {
-		shell_warn(shell,
-			   "Help: set_sensor_polling ina238 value should only accept 0 or 1");
+		shell_warn(shell, "Help: set_sensor_polling pdb1 value should only accept 0 or 1");
 		return;
 	}
 
-	set_plat_sensor_ina238_polling_enable_flag(value);
-	shell_print(shell, "set_sensor_polling ina238 -> %d ,success!", value);
+	set_plat_sensor_pdb1_polling_enable_flag(value);
+	shell_print(shell, "set_sensor_polling pdb1 -> %d ,success!", value);
 	print_plat_sensor_polling_status(shell);
 }
 
@@ -153,8 +152,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(
 	SHELL_CMD(ubc, NULL, "set platform sensor polling ubc", cmd_set_plat_sensor_polling_ubc),
 	SHELL_CMD(vr, NULL, "set platform sensor polling vr", cmd_set_plat_sensor_polling_vr),
 	SHELL_CMD(temp, NULL, "set platform sensor polling temp", cmd_set_plat_sensor_polling_temp),
-	SHELL_CMD(ina238, NULL, "set platform sensor polling ina238",
-		  cmd_set_plat_sensor_polling_ina238),
+	SHELL_CMD(pdb1, NULL, "set platform sensor polling pdb1", cmd_set_plat_sensor_polling_pdb1),
 	SHELL_CMD(cpld, NULL, "set platform cpld polling", cmd_set_plat_cpld_polling),
 	SHELL_SUBCMD_SET_END);
 
