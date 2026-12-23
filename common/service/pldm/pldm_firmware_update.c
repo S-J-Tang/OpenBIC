@@ -785,25 +785,36 @@ static uint8_t report_tranfer(void *mctp_p, void *ext_params, uint8_t result_cod
 		}
 		break;
 	}
-	case STATE_APPLY: {
-		struct pldm_apply_complete_req apply_comp_req = { 0 };
-		apply_comp_req.applyResult = result_code;
-		apply_comp_req.compActivationMethodsModification = 0x0000;
-
-		read_len = pldm_fw_update_read(mctp_p, PLDM_FW_UPDATE_CMD_CODE_APPLY_COMPLETE,
-					       (uint8_t *)&apply_comp_req,
-					       sizeof(struct pldm_apply_complete_req), rbuf,
-					       ARRAY_SIZE(rbuf), ext_params);
-
-		if ((read_len != 1) || (rbuf[0] != PLDM_SUCCESS)) {
-			LOG_ERR("Send apply complete command wrong response length or received bad cc 0x%x",
-				rbuf[0]);
-			return 1;
-		}
-		break;
-	}
 	default:
 		break;
+	}
+
+	return 0;
+}
+
+/*
+ * ApplyComplete is sent outside report_tranfer() because the FD state has to
+ * be moved to READY XFER before the request goes out (see req_fw_update_handler).
+ */
+static uint8_t report_apply_complete(void *mctp_p, void *ext_params, uint8_t result_code)
+{
+	CHECK_NULL_ARG_WITH_RETURN(mctp_p, 1);
+	CHECK_NULL_ARG_WITH_RETURN(ext_params, 1);
+
+	uint8_t rbuf[10] = { 0 };
+	struct pldm_apply_complete_req apply_comp_req = { 0 };
+	apply_comp_req.applyResult = result_code;
+	apply_comp_req.compActivationMethodsModification = 0x0000;
+
+	uint16_t read_len = pldm_fw_update_read(mctp_p, PLDM_FW_UPDATE_CMD_CODE_APPLY_COMPLETE,
+						(uint8_t *)&apply_comp_req,
+						sizeof(struct pldm_apply_complete_req), rbuf,
+						ARRAY_SIZE(rbuf), ext_params);
+
+	if ((read_len != 1) || (rbuf[0] != PLDM_SUCCESS)) {
+		LOG_ERR("Send apply complete command wrong response length or received bad cc 0x%x",
+			rbuf[0]);
+		return 1;
 	}
 
 	return 0;
@@ -1038,14 +1049,24 @@ void req_fw_update_handler(void *mctp_p, void *ext_params, void *arg)
 	k_msleep(PLDM_UPDATE_DELAY_AFTER_POST_UPDATE);
 #endif
 
-	if (report_tranfer(mctp_p, ext_params, apply_result)) {
-		report_tranfer(mctp_p, ext_params, PLDM_FW_UPDATE_GENERIC_ERROR);
+	/*
+	 * The UA queries GetStatus right after acknowledging ApplyComplete and only
+	 * continues on READY XFER + IdleLearnComponentsReadXfer (aux state 3).
+	 * Move to that state before sending ApplyComplete, otherwise GetStatus can
+	 * be served while this thread is still waiting for the ApplyComplete
+	 * response and report APPLY.
+	 */
+	state_update(STATE_RDY_XFER);
+	cur_aux_state = (apply_result == PLDM_FW_UPDATE_APPLY_SUCCESS) ? STATE_AUX_NOT_IN_UPDATE :
+									 STATE_AUX_FAILED;
+
+	if (report_apply_complete(mctp_p, ext_params, apply_result)) {
+		report_apply_complete(mctp_p, ext_params, PLDM_FW_UPDATE_GENERIC_ERROR);
+		/* Stay in APPLY so a later ActivateFirmware is rejected, as before */
+		state_update(STATE_APPLY);
 		cur_aux_state = STATE_AUX_FAILED;
 		goto exit;
 	}
-	state_update(STATE_RDY_XFER);
-
-	cur_aux_state = STATE_AUX_SUCCESS;
 
 exit:
 #ifndef PLDM_UPDATE_POST_UPDATE_BEFORE_APPLY_COMPLETE
