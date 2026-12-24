@@ -64,8 +64,8 @@ const char *vr_vendor_module_name[] = {
 	"LUXSHURE_UBC_AND_RNS_VR",
 	"CYNTEX_UBC_AND_MPS_VR",
 	"CYNTEX_UBC_AND_RNS_VR",
-	"RESERVED",
-	"RESERVED",
+	"LUXSHURE_6321_UBC_AND_MPS_VR", // 0x0A: LUXSHARE LX6321 UBC + 2nd source MPS VR (MP2971 + MP29526)
+	"LUXSHURE_6321_UBC_AND_RNS_VR", // 0x0B: LUXSHARE LX6321 UBC + RNS VR
 	"DELTA_UBC_AND_MPS_VR", // 0x0C: DELTA UBC + 2nd source MPS VR (MP2971 + MP29526)
 	"RESERVED",
 	"LUXSHURE_UBC_AND_MPS_VR", // 0x0E: LUXSHARE UBC + 2nd source MPS VR (MP2971 + MP29526)
@@ -214,12 +214,16 @@ void init_vr_vendor_type(void)
 	vr_vendor_module &= 0x0F;
 
 	if (vr_vendor_module == DELTA_UBC_AND_2ND_MPS_VR) {
-		// 0x0C/0x0E only change the VR pairing (mp2971 + mp29526); they don't fit
-		// the generic (value >> 1) & 0x07 UBC decode.
+		// 0x0A-0x0C/0x0E don't fit the generic (value >> 1) & 0x07 UBC decode.
 		vr_module = VR_MODULE_MPS;
 		ubc_module = UBC_MODULE_DELTA;
-	} else if (vr_vendor_module == LUXSHURE_UBC_AND_2ND_MPS_VR) {
+	} else if (vr_vendor_module == LUXSHURE_UBC_AND_2ND_MPS_VR ||
+		   vr_vendor_module == LUXSHURE_6321_UBC_AND_2ND_MPS_VR) {
+		// LX6321 shares the LX6310 driver (sensor_dev_lx6301)
 		vr_module = VR_MODULE_MPS;
+		ubc_module = UBC_MODULE_LUXSHARE;
+	} else if (vr_vendor_module == LUXSHURE_6321_UBC_AND_RNS_VR) {
+		vr_module = VR_MODULE_RNS;
 		ubc_module = UBC_MODULE_LUXSHARE;
 	} else {
 		vr_module = (vr_vendor_module & 0x01);
@@ -360,11 +364,12 @@ uint8_t get_vr_vendor_module()
 	return vr_vendor_module;
 }
 
-/* CPLD 0x0C/0x0E, or 2nd source MPS probed at boot (FAB2 CPLD doesn't report it) */
+/* CPLD 0x0A/0x0C/0x0E, or 2nd source MPS probed at boot (FAB2 CPLD doesn't report it) */
 bool is_vr_vendor_2nd_mps(void)
 {
 	return (vr_vendor_module == DELTA_UBC_AND_2ND_MPS_VR ||
 		vr_vendor_module == LUXSHURE_UBC_AND_2ND_MPS_VR ||
+		vr_vendor_module == LUXSHURE_6321_UBC_AND_2ND_MPS_VR ||
 		fab2_mps_ic_second_source[VR_RAIL_E_ASIC_P0V75_NUWA0_VDD] ||
 		fab2_mps_ic_second_source[VR_RAIL_E_ASIC_P0V75_NUWA1_VDD]);
 }
@@ -455,14 +460,19 @@ void pal_show_board_types(const struct shell *shell)
 			((board_rev_id == REV_ID_POC_FAB1) ? "LUXSHARE_UBC_AND_RNS_VR" :
 							       "CYNTEX_UBC_AND_MPS_VR") :
 		    (vr_vendor_module == CYNTEX_UBC_AND_RNS_VR) ? "CYNTEX_UBC_AND_RNS_VR" :
+			(vr_vendor_module == LUXSHURE_6321_UBC_AND_2ND_MPS_VR) ? "LUXSHURE_6321_UBC_AND_MPS_VR" :
+			(vr_vendor_module == LUXSHURE_6321_UBC_AND_RNS_VR) ? "LUXSHURE_6321_UBC_AND_RNS_VR" :
 			(vr_vendor_module == DELTA_UBC_AND_2ND_MPS_VR) ? "DELTA_UBC_AND_MPS_VR" :
 			(vr_vendor_module == LUXSHURE_UBC_AND_2ND_MPS_VR) ? "LUXSHURE_UBC_AND_MPS_VR" :
 								    "not supported");
+	bool is_lx6321 = (vr_vendor_module == LUXSHURE_6321_UBC_AND_2ND_MPS_VR ||
+			  vr_vendor_module == LUXSHURE_6321_UBC_AND_RNS_VR);
 	shell_print(shell, "* UBC_TYPE:      (0x%02X)%s", ubc_module,
 		    (ubc_module == UBC_MODULE_DELTA)	? "UBC_DELTA_S54SS4P1A2" :
 		    (ubc_module == UBC_MODULE_REED)	? "UBC_REED_RSM3514E" :
 			(ubc_module == UBC_MODULE_FLEX) ? "UBC_FLEX" :
-		    (ubc_module == UBC_MODULE_LUXSHARE) ? "UBC_LUXSHURE_LX6310" :
+		    (ubc_module == UBC_MODULE_LUXSHARE) ?
+			(is_lx6321 ? "UBC_LUXSHURE_LX6321" : "UBC_LUXSHURE_LX6310") :
 			(ubc_module == UBC_MODULE_CYNTEX) ? "UBC_CYNTEX" :
 							  "not supported");
 
