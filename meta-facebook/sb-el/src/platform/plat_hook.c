@@ -514,8 +514,9 @@ static const bootstrap_override dbb_bootstrap_overrides[] = {
 	{ STRAP_INDEX_NUWA1_CHIP_STRAP_0, 0x01 },
 };
 
+/* Same as ver03 DBB+/QCP1: HAMSA_MFIO7 keeps CPLD default 1 */
 static const bootstrap_override qcp1_bootstrap_overrides[] = {
-	{ STRAP_INDEX_HAMSA_MFIO7, 0x00 },
+	{ STRAP_INDEX_HAMSA_MFIO18, 0x01 },
 };
 
 bootstrap_mapping_register bootstrap_table[] = {
