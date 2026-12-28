@@ -1197,13 +1197,22 @@ static bool command_reply_data_handle(void *arg)
 				} else if (reg_offset == LEVEL_3_PWR_ALERT_THRESHOLD_TIME_REG) {
 					lv = CAPPING_LV_IDX_LV3;
 				}
-				tmp_value = get_power_capping_threshold(CAPPING_VR_IDX_NUWA0, lv);
+				/* LV1 threshold is written in A, so report it back in A as well */
+				tmp_value = (lv == CAPPING_LV_IDX_LV1) ?
+						    get_power_capping_current_threshold(
+							    CAPPING_VR_IDX_NUWA0) :
+						    get_power_capping_threshold(
+							    CAPPING_VR_IDX_NUWA0, lv);
 				data->target_rd_msg.msg[0] = tmp_value & 0xFF;
 				data->target_rd_msg.msg[1] = tmp_value >> 8;
 				tmp_value = get_power_capping_time_w(CAPPING_VR_IDX_NUWA0, lv);
 				data->target_rd_msg.msg[2] = tmp_value & 0xFF;
 				data->target_rd_msg.msg[3] = tmp_value >> 8;
-				tmp_value = get_power_capping_threshold(CAPPING_VR_IDX_NUWA1, lv);
+				tmp_value = (lv == CAPPING_LV_IDX_LV1) ?
+						    get_power_capping_current_threshold(
+							    CAPPING_VR_IDX_NUWA1) :
+						    get_power_capping_threshold(
+							    CAPPING_VR_IDX_NUWA1, lv);
 				data->target_rd_msg.msg[4] = tmp_value & 0xFF;
 				data->target_rd_msg.msg[5] = tmp_value >> 8;
 				tmp_value = get_power_capping_time_w(CAPPING_VR_IDX_NUWA1, lv);
