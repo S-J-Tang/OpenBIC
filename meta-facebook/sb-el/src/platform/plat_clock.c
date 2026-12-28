@@ -48,6 +48,7 @@ static uint8_t clk_100mhz_get_lock_status(uint8_t bus, uint8_t addr)
 #define U86_APLL_STS_REG_LSB 0x3F
 	I2C_MSG i2c_msg = { 0 };
 	uint8_t retry = 5;
+	uint8_t lock_status = 0xFF;
 	i2c_msg.bus = bus;
 	i2c_msg.target_addr = addr;
 	i2c_msg.tx_len = 2;
@@ -55,20 +56,29 @@ static uint8_t clk_100mhz_get_lock_status(uint8_t bus, uint8_t addr)
 	i2c_msg.data[0] = U86_APLL_STS_REG_HSB; //offset HSB
 	i2c_msg.data[1] = U86_APLL_STS_REG_LSB; //offset LSB
 
-	if (i2c_master_read_without_error_log(&i2c_msg, retry)) {
+	if (i2c_master_read_without_error_log(&i2c_msg, retry))
 		LOG_ERR("Failed to read clock 0x%02x APLL lock status", addr);
-		return 0xFF;
-	}
+	else
+		lock_status = i2c_msg.data[0] & 0x01; //bit0 is the APLL lock status
 
-/* Switch back to 1-byte address mode */
+/* Switch back to 1-byte address mode, always, even if the read failed.
+ * The clock is in 2-byte address mode now, so the offset must be sent in 2 bytes.
+ */
 #define SET_ONE_BYTE_ADDRESS 0x01
-	write_data = SET_ONE_BYTE_ADDRESS;
-	if (!plat_i2c_write(bus, addr, SSI_GLOBAL_CNFG_REG, &write_data, 1)) {
+	memset(&i2c_msg, 0, sizeof(i2c_msg));
+	i2c_msg.bus = bus;
+	i2c_msg.target_addr = addr;
+	i2c_msg.tx_len = 3;
+	i2c_msg.data[0] = 0x00; //offset HSB
+	i2c_msg.data[1] = SSI_GLOBAL_CNFG_REG; //offset LSB
+	i2c_msg.data[2] = SET_ONE_BYTE_ADDRESS;
+
+	if (i2c_master_write(&i2c_msg, retry)) {
 		LOG_ERR("Failed to set clock 0x%02x to 1-byte address mode", addr);
 		return 0xFF;
 	}
 
-	return i2c_msg.data[0] & 0x01; //bit0 is the APLL lock status
+	return lock_status;
 }
 
 uint8_t clk_100mhz_get_lock_status_u86(void)
