@@ -12179,7 +12179,7 @@ void quick_sensor_poll_handler(void *arug0, void *arug1, void *arug2)
 			cycle_counter = 5; //dc off will sleep 1000ms, 5*1000ms = 5s
 		else
 			cycle_counter = 167; // 167*30ms = 5s
-		if (count >= cycle_counter) {
+		if (count >= cycle_counter && get_plat_sensor_polling_enable_flag()) {
 			count = 0;
 			get_fw_version_boot0_from_asic();
 			uint32_t asic_version = plat_get_image_version(BOOT0_HAMSA) & 0xFFFFFF;
