@@ -228,6 +228,9 @@ void init_vr_vendor_type(void)
 	} else {
 		vr_module = (vr_vendor_module & 0x01);
 		ubc_module = (vr_vendor_module >> 1) & 0x07;
+		// 0x0D/0x0F (reserved or CPLD read failure) decode to 6/7, out of ubc_module_name[]
+		if (ubc_module > UBC_MODULE_UNKNOWN)
+			ubc_module = UBC_MODULE_UNKNOWN;
 	}
 
 	bool is_evt1a_luxshare_quirk =
