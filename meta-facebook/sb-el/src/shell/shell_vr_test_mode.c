@@ -110,8 +110,8 @@ void cmd_vr_test_mode_show_default(const struct shell *shell, size_t argc, char 
 		shell_print(shell, "MPS");
 		shell_print(
 			shell,
-			"%-30s | %-12s | %-15s | %-8s | %-9s | %-12s | %-12s | %-8s | %-11s | %-7s ",
-			"VR RAIL NAME", "Total OCP(A)", "UVP THRES(mV)", "OVP1(mV)", "V MAX(mV)",
+			"%-30s | %-12s | %-7s | %-8s | %-9s | %-12s | %-12s | %-8s | %-11s | %-7s ",
+			"VR RAIL NAME", "Total OCP(A)", "UVP(mV)", "OVP1(mV)", "V MAX(mV)",
 			"VSET MIN(mV)", "VSET MAX(mV)", "VOUT(mV)", "OVP2 ACTION", "DIVIDER");
 		shell_print(
 			shell,
@@ -131,12 +131,15 @@ void cmd_vr_test_mode_show_default(const struct shell *shell, size_t argc, char 
 						  (n->div_en == DISABLE) ? "disable" :
 									   "-";
 
+				// eeprom keeps the UVP threshold for restore; show the absolute UVP
+				// (vout - threshold) like show real / show test_mode_val
+				int32_t uvp = MAX((int32_t)n->vout - (int32_t)n->uvp_threshold, 0);
+
 				shell_print(
 					shell,
-					"%-30s | %-12d | %-15d | %-8d | %-9d | %-12d | %-12d | %-8d | %-11s | %-7s ",
-					(char *)rail_name, n->total_ocp, n->uvp_threshold, n->ovp1,
-					n->vout_max, n->vset_min, n->vset_max, n->vout, action,
-					div);
+					"%-30s | %-12d | %-7d | %-8d | %-9d | %-12d | %-12d | %-8d | %-11s | %-7s ",
+					(char *)rail_name, n->total_ocp, uvp, n->ovp1, n->vout_max,
+					n->vset_min, n->vset_max, n->vout, action, div);
 			}
 		}
 	}
