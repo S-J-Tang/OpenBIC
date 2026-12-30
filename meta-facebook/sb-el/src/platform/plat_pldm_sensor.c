@@ -12160,6 +12160,19 @@ struct k_thread quick_sensor_poll;
 K_KERNEL_STACK_MEMBER(quick_sensor_poll_stack, 1024);
 k_tid_t quick_sensor_tid;
 
+#define ASIC_VERSION_POLL_INTERVAL_MS 5000
+
+static void update_asic_version_status(void)
+{
+	get_fw_version_boot0_from_asic();
+	uint32_t asic_version = plat_get_image_version(BOOT0_HAMSA) & 0xFFFFFF;
+
+	bool version_ready = (asic_version != 0 && asic_version != 0xFFFFFF);
+
+	set_asic_version_ready(version_ready);
+	gpio_set(I3C_ELECTRA_ALERT_R_N, version_ready ? GPIO_LOW : GPIO_HIGH);
+}
+
 /* quick sensor */
 void quick_sensor_poll_handler(void *arug0, void *arug1, void *arug2)
 {
@@ -12170,33 +12183,27 @@ void quick_sensor_poll_handler(void *arug0, void *arug1, void *arug2)
 	k_msleep(DC_ON_DELAY_TIMMING); // delay to wait for drivers ready before start sensor polling
 	int quick_sensor_poll_interval_ms = 30;
 	uint8_t ot_warning_poll_count = 0;
-	uint8_t cycle_counter = 0;
-	int count = 0;
+	int64_t last_version_ms = k_uptime_get();
+	bool last_dc_on = false;
 
 	while (1) {
-		count++;
-		if (is_mb_dc_on() == false || !get_plat_sensor_polling_enable_flag())
-			cycle_counter = 5; //dc off will sleep 1000ms, 5*1000ms = 5s
-		else
-			cycle_counter = 167; // 167*30ms = 5s
-		if (count >= cycle_counter && get_plat_sensor_polling_enable_flag()) {
-			count = 0;
-			get_fw_version_boot0_from_asic();
-			uint32_t asic_version = plat_get_image_version(BOOT0_HAMSA) & 0xFFFFFF;
+		bool dc_on = is_mb_dc_on();
+		bool polling_en = get_plat_sensor_polling_enable_flag();
+		bool dc_off_edge = last_dc_on && !dc_on;
 
-			bool version_ready = (asic_version != 0 && asic_version != 0xFFFFFF);
-
-			set_asic_version_ready(version_ready);
-			if (version_ready)
-				gpio_set(I3C_ELECTRA_ALERT_R_N, GPIO_LOW);
-			else
-				gpio_set(I3C_ELECTRA_ALERT_R_N, GPIO_HIGH);
+		/* update ASIC version every 5s, and right after DC off to clear the ready flag */
+		if (polling_en &&
+		    (dc_off_edge ||
+		     k_uptime_get() - last_version_ms >= ASIC_VERSION_POLL_INTERVAL_MS)) {
+			last_version_ms = k_uptime_get();
+			update_asic_version_status();
 		}
+		last_dc_on = dc_on;
+
 		//check dc on/off and polling enable/disable
-		if (is_mb_dc_on() == false || !get_plat_sensor_polling_enable_flag() ||
-		    (get_sensor_poll_enable_flag() == false)) {
+		if (!dc_on || !polling_en || !get_sensor_poll_enable_flag()) {
 			ot_warning_poll_count = 0;
-			//dc is off, sleep 1 second
+			//dc is off or polling is disabled, sleep 1 second
 			k_msleep(1000);
 			continue;
 		}
