@@ -50,6 +50,59 @@ static const asic_item_t asic_list[BOOT0_MAX] = {
 	{ BOOT0_NUWA1, "NUWA1", I2C_BUS12, 0x32 },
 };
 
+/* caller must hold the VR mutex */
+static bool read_vr_fw_version(const struct shell *shell, sensor_cfg *cfg, uint32_t *version,
+			       uint16_t *remain)
+{
+	switch (cfg->type) {
+	case sensor_dev_mp2971:
+		if (!mp2971_get_checksum(cfg->port, cfg->target_addr, version)) {
+			shell_print(shell, "The VR MPS2971 version reading failed");
+			return false;
+		}
+		break;
+	case sensor_dev_mp29816a:
+		if (!mp29816a_get_fw_version(cfg->port, cfg->target_addr, version)) {
+			shell_print(shell, "The VR MPS29816a version reading failed");
+			return false;
+		}
+		break;
+	case sensor_dev_mp29526:
+		if (!mp29526_get_fw_version(cfg->port, cfg->target_addr, version)) {
+			shell_print(shell, "The VR MPS29526 version reading failed");
+			return false;
+		}
+		break;
+	case sensor_dev_raa228249:
+		if (!raa228249_get_crc(cfg->port, cfg->target_addr, version)) {
+			shell_print(shell, "The VR RAA228249 version reading failed");
+			return false;
+		}
+		if (raa228249_get_remaining_wr(cfg->port, cfg->target_addr, (uint8_t *)remain) <
+		    0) {
+			shell_print(shell, "The VR RAA228249 remaining reading failed");
+			return false;
+		}
+		break;
+	case sensor_dev_raa229140a:
+		if (!raa229140a_get_crc(cfg->port, cfg->target_addr, version)) {
+			shell_print(shell, "The VR RAA229140A version reading failed");
+			return false;
+		}
+		if (raa229140a_get_remaining_wr(cfg->port, cfg->target_addr, (uint8_t *)remain) <
+		    0) {
+			shell_print(shell, "The VR RAA229140A remaining reading failed");
+			return false;
+		}
+		break;
+	default:
+		shell_print(shell, "Unsupport VR type(%d)", cfg->type);
+		return false;
+	}
+
+	return true;
+}
+
 void cmd_get_fw_version_vr(const struct shell *shell, size_t argc, char **argv)
 {
 	if (argc != 1) {
@@ -88,51 +141,23 @@ void cmd_get_fw_version_vr(const struct shell *shell, size_t argc, char **argv)
 
 		uint32_t version = 0;
 		uint16_t remain = 0xFFFF;
-		switch (cfg->type) {
-		case sensor_dev_mp2971:
-			if (!mp2971_get_checksum(cfg->port, cfg->target_addr, &version)) {
-				shell_print(shell, "The VR MPS2971 version reading failed");
-				continue;
-			}
-			break;
-		case sensor_dev_mp29816a:
-			if (!mp29816a_get_fw_version(cfg->port, cfg->target_addr, &version)) {
-				shell_print(shell, "The VR MPS29816a version reading failed");
-				continue;
-			}
-			break;
-		case sensor_dev_mp29526:
-			if (!mp29526_get_fw_version(cfg->port, cfg->target_addr, &version)) {
-				shell_print(shell, "The VR MPS29526 version reading failed");
-				continue;
-			}
-			break;
-		case sensor_dev_raa228249:
-			if (!raa228249_get_crc(cfg->port, cfg->target_addr, &version)) {
-				shell_print(shell, "The VR RAA228249 version reading failed");
-				continue;
-			}
-			if (raa228249_get_remaining_wr(cfg->port, cfg->target_addr,
-						       (uint8_t *)&remain) < 0) {
-				shell_print(shell, "The VR RAA228249 remaining reading failed");
-				continue;
-			}
-			break;
-		case sensor_dev_raa229140a:
-			if (!raa229140a_get_crc(cfg->port, cfg->target_addr, &version)) {
-				shell_print(shell, "The VR RAA229140A version reading failed");
-				continue;
-			}
-			if (raa229140a_get_remaining_wr(cfg->port, cfg->target_addr,
-							(uint8_t *)&remain) < 0) {
-				shell_print(shell, "The VR RAA229140A remaining reading failed");
-				continue;
-			}
-			break;
-		default:
-			shell_print(shell, "Unsupport VR type(%d)", i);
-			return;
+
+		/* pre hook locks the VR mutex, post hook unlocks it */
+		if (cfg->pre_sensor_read_hook &&
+		    !cfg->pre_sensor_read_hook(cfg, cfg->pre_sensor_read_args)) {
+			shell_print(shell, "sensor id: 0x%x pre-read fail", sensor_id);
+			continue;
 		}
+
+		bool ret = read_vr_fw_version(shell, cfg, &version, &remain);
+
+		if (cfg->post_sensor_read_hook &&
+		    !cfg->post_sensor_read_hook(cfg, cfg->post_sensor_read_args, NULL)) {
+			shell_print(shell, "sensor id: 0x%x post-read fail", sensor_id);
+		}
+
+		if (!ret)
+			continue;
 
 		if (remain != 0xFFFF) {
 			remain = (uint8_t)((remain % 10) | (remain / 10 << 4));
