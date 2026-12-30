@@ -218,7 +218,7 @@ static int raa_dma_rd(uint8_t bus, uint8_t addr, uint8_t *reg, uint8_t *resp)
 
 	if (i2c_master_write(&i2c_msg, retry)) {
 		LOG_ERR("write register 0x%02X failed", reg[0]);
-		return false;
+		return -1;
 	}
 
 	i2c_msg.tx_len = 1;
@@ -227,7 +227,7 @@ static int raa_dma_rd(uint8_t bus, uint8_t addr, uint8_t *reg, uint8_t *resp)
 
 	if (i2c_master_read(&i2c_msg, retry)) {
 		LOG_ERR("read register 0x%02X failed", reg[0]);
-		return false;
+		return -1;
 	}
 
 	memcpy(resp, &i2c_msg.data[0], i2c_msg.rx_len);
@@ -306,7 +306,7 @@ static int get_raa_devid(uint8_t bus, uint8_t addr, uint32_t *devid)
 
 static int get_raa_polling_status(uint8_t bus, uint8_t addr)
 {
-	uint8_t tbuf[2], rbuf[4];
+	uint8_t tbuf[2], rbuf[4] = { 0 };
 	int retry = 3;
 
 	do {
@@ -314,8 +314,9 @@ static int get_raa_polling_status(uint8_t bus, uint8_t addr)
 		tbuf[1] = 0x00;
 
 		if (raa_dma_rd(bus, addr, tbuf, rbuf) < 0) {
-			LOG_ERR("Read polling status failed from dev: 0x%x", addr);
-			return -1;
+			/* the device may still be busy programming, treat as not ready and retry */
+			LOG_WRN("Read polling status failed from dev: 0x%x", addr);
+			rbuf[0] = 0;
 		}
 
 		// bit1 is held to 1, it means the action is successful
