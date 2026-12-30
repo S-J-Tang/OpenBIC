@@ -297,33 +297,82 @@ bool get_vr_test_mode_reg_value(uint8_t rail, uint8_t reg, uint16_t *val)
 	}
 }
 
+/*
+ * RNS DMA access takes two steps: set the address in 0xC7, then access the data
+ * through 0xC5. Hold the VR mutex across both, otherwise another thread can change
+ * the address in between and the wrong register is accessed. The nested locks in
+ * plat_set_vr_reg() / get_raw_data_from_sensor_id() are fine, k_mutex is reentrant.
+ */
+static bool dma_vr_lock(sensor_cfg *cfg)
+{
+	return !cfg->pre_sensor_read_hook ||
+	       cfg->pre_sensor_read_hook(cfg, cfg->pre_sensor_read_args);
+}
+
+static void dma_vr_unlock(sensor_cfg *cfg)
+{
+	if (cfg->post_sensor_read_hook &&
+	    !cfg->post_sensor_read_hook(cfg, cfg->post_sensor_read_args, NULL))
+		LOG_ERR("sensor id: 0x%x dma unlock fail", cfg->num);
+}
+
 bool dma_write_vr(uint8_t rail, uint16_t reg, uint8_t *data, uint8_t len)
 {
+	CHECK_NULL_ARG_WITH_RETURN(data, false);
+
+	sensor_cfg *cfg = get_sensor_cfg_by_sensor_id(vr_rail_table[rail].sensor_id);
+	CHECK_NULL_ARG_WITH_RETURN(cfg, false);
+
+	if (!dma_vr_lock(cfg)) {
+		LOG_ERR("VR %x dma write 0x%04x lock fail", rail, reg);
+		return false;
+	}
+
+	bool ret = false;
 	if (!update_vr_reg(rail, 0xC7, reg)) {
 		LOG_ERR("VR %x dma write 0x%04x to 0xC7 fail", rail, reg);
-		return false;
+		goto exit;
 	}
 
 	if (!plat_set_vr_reg(rail, 0xC5, data, len)) {
 		LOG_ERR("VR %x dma write 0xC5 fail", rail);
-		return false;
+		goto exit;
 	}
 
-	return true;
+	ret = true;
+exit:
+	dma_vr_unlock(cfg);
+	return ret;
 }
 
 bool dma_read_vr(uint8_t rail, uint16_t reg, uint8_t *data, uint8_t len)
 {
+	CHECK_NULL_ARG_WITH_RETURN(data, false);
+
+	uint8_t sensor_num = vr_rail_table[rail].sensor_id;
+	sensor_cfg *cfg = get_sensor_cfg_by_sensor_id(sensor_num);
+	CHECK_NULL_ARG_WITH_RETURN(cfg, false);
+
+	if (!dma_vr_lock(cfg)) {
+		LOG_ERR("VR %x dma read 0x%04x lock fail", rail, reg);
+		return false;
+	}
+
+	bool ret = false;
 	if (!update_vr_reg(rail, 0xC7, reg)) {
 		LOG_ERR("VR %x dma write 0x%04x to 0xC7 fail", rail, reg);
-		return false;
+		goto exit;
 	}
-	uint8_t sensor_num = vr_rail_table[rail].sensor_id;
+
 	if (!get_raw_data_from_sensor_id(sensor_num, 0xC5, data, len)) {
-		LOG_ERR("VR %x dma write 0x%04x to 0xC5 fail", rail, reg);
-		return false;
+		LOG_ERR("VR %x dma read 0x%04x from 0xC5 fail", rail, reg);
+		goto exit;
 	}
-	return true;
+
+	ret = true;
+exit:
+	dma_vr_unlock(cfg);
+	return ret;
 }
 
 // uvp = vout - offset uvp, uvp = vout + offset ovp,
