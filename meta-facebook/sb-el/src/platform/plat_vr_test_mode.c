@@ -245,18 +245,15 @@ bool get_vr_offset_uvp_ovp(uint8_t rail, uint16_t *uvp, uint16_t *ovp)
 		LOG_ERR("VR %x get dma uvp fail", rail);
 		return false;
 	}
-	uint16_t uvp_offset_raw = (data[1] << 8) | data[0];
-	uint16_t uvp_offset =
-		is_raa229140a ? linear16u_to_scaled(uvp_offset_raw, 1000, 9) : uvp_offset_raw;
+	// uvp/ovp offset is 1 mV/LSB on all VRs (not Linear16)
+	uint16_t uvp_offset = (data[1] << 8) | data[0];
 
 	reg = page ? VR_OVP_1_DMA_ADDR : VR_OVP_0_DMA_ADDR;
 	if (!dma_read_vr(rail, reg, data, 2)) {
 		LOG_ERR("VR %x get dma ovp fail", rail);
 		return false;
 	}
-	uint16_t ovp_offset_raw = (data[1] << 8) | data[0];
-	uint16_t ovp_offset =
-		is_raa229140a ? linear16u_to_scaled(ovp_offset_raw, 1000, 9) : ovp_offset_raw;
+	uint16_t ovp_offset = (data[1] << 8) | data[0];
 
 	*uvp = (vout > uvp_offset) ? (vout - uvp_offset) : 0;
 	*ovp = vout + ovp_offset;
