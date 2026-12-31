@@ -349,6 +349,7 @@ bool post_adc_sensor_read(sensor_cfg *cfg, void *args, int *reading);
 bool post_vr_limit_sensor_read(sensor_cfg *cfg, void *args, int *reading);
 bool plat_vr_limit_sensor_supported(uint8_t sensor_num);
 bool plat_get_vr_limit_value(uint8_t sensor_num, float *val);
+void plat_discard_rns_vr_vmin(void);
 bool plat_get_alert_level_is_assert(void);
 
 // Bootstrape

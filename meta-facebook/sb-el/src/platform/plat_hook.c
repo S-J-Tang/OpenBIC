@@ -273,6 +273,32 @@ bool plat_get_vr_limit_value(uint8_t sensor_num, float *val)
 	}
 }
 
+/*
+ * RAA228249 VOUT min (E62Bh) holds the lowest VOUT since the previous read and
+ * restarts on every read. The first read after DC on returns the power-up ramp
+ * (tens of mV), so read it once and drop it before sensor polling starts.
+ */
+void plat_discard_rns_vr_vmin(void)
+{
+	for (uint8_t i = 0; i < ARRAY_SIZE(vr_limit_sensor_table); i++) {
+		const vr_limit_sensor_t *entry = &vr_limit_sensor_table[i];
+		if (entry->type != VR_LIMIT_VOUT_MIN)
+			continue;
+
+		sensor_cfg *cfg = get_vr_limit_rail_cfg(entry);
+		if (cfg == NULL || cfg->type != sensor_dev_raa228249)
+			continue;
+
+		float val = 0;
+		if (!get_rns_vr_limit_value(entry, &val)) {
+			LOG_ERR("rail %d discard VMIN fail", entry->rail);
+			continue;
+		}
+		LOG_INF("rail %d discard power-up VMIN: %d mV", entry->rail,
+			(int)(val * 1000 + 0.5f));
+	}
+}
+
 bool post_vr_limit_sensor_read(sensor_cfg *cfg, void *args, int *reading)
 {
 	CHECK_NULL_ARG_WITH_RETURN(cfg, false);

@@ -471,6 +471,8 @@ void ISR_GPIO_RST_ARKE_PWR_ON_PLD_R1_N()
 		plat_read_flash_vendor();
 		// ODS (output driver strength), Macronix flashes only
 		plat_change_flash_ods();
+		// drop the power-up VMIN before VR polling starts
+		plat_discard_rns_vr_vmin();
 		// Allow VR/UBC polling one second after DC power becomes stable.
 		set_sensor_polling_delay_elapsed(false);
 		k_work_reschedule(&sensor_polling_delay_work, K_SECONDS(1));

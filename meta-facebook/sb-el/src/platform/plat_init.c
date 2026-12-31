@@ -109,6 +109,8 @@ void pal_post_init()
 		//set perm vout command when DC on
 		if (!set_all_vout_command())
 			LOG_ERR("set all vout command fail!");
+		// drop the VMIN latched before MMC boot
+		plat_discard_rns_vr_vmin();
 		// DC was already on during initialization; no additional delay is needed.
 		set_sensor_polling_delay_elapsed(true);
 	}
