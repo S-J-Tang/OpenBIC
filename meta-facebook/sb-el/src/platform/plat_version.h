@@ -20,7 +20,7 @@
 #include "version.h"
 
 #define PLATFORM_NAME "SantaBarbara"
-#define PROJECT_NAME "Electra"
+#define PROJECT_NAME "Electra-test"
 #define PROJECT_STAGE POC
 
 #define BOARD_ID 0x01
@@ -37,8 +37,8 @@
 
 #define BIC_FW_YEAR_MSB 0x20
 #define BIC_FW_YEAR_LSB 0x26
-#define BIC_FW_WEEK 0x52
-#define BIC_FW_VER 0x01
+#define BIC_FW_WEEK 0x51
+#define BIC_FW_VER 0xF1
 #define BIC_FW_platform_0 0x73 // char: s
 #define BIC_FW_platform_1 0x65 // char: e
 #define BIC_FW_platform_2 0x00 // char: '\0'
